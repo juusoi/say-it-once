@@ -31,7 +31,7 @@ jobs:
 
       # Matches the Node used in development, so `node --test` behaves
       # identically locally and here.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
 
@@ -49,7 +49,7 @@ jobs:
       # lockfile and no node_modules -- the repo still has zero dependencies.
       # Lint only; see biome.jsonc for why the formatter is off and why three
       # rules are disabled.
-      - uses: biomejs/setup-biome@4c91541eaada48f67d7dbd7833600ce162b68f51 # v2.7.1
+      - uses: biomejs/setup-biome@77af1e9ce0cc32955e83b0c3e30c28ae3b81cab7 # v2.8.0
         with:
           version: 2.5.13
 
