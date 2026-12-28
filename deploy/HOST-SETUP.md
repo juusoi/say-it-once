@@ -1,10 +1,10 @@
 # Host setup for a rootless podman auto-update deploy
 
-Generic version of the server-side half of this deploy, for reuse on another
-app. For this app with the placeholders filled in, read [README.md](README.md)
-instead — it is the same sequence with the reasoning specific to say-it-once.
-To generate the repo-side half (Containerfile, CI, Quadlet unit) for another
-app, see [REPLICATE.md](REPLICATE.md).
+The canonical server-side setup, verification, and rollback-drill guide for a
+rootless podman Quadlet deploy with `podman auto-update`. For `say-it-once`,
+substitute the values listed in [README.md](README.md#host-setup). To generate
+the repo-side half (Containerfile, CI, rollback workflow, Quadlet unit) for
+another app, see [REPLICATE.md](REPLICATE.md).
 
 Substitute `<app>`, `<port>`, `<owner>` and `<host>` throughout.
 
@@ -149,7 +149,9 @@ systemctl --user status <app>
 Quadlet generates the systemd service from the `.container` file, so there is no
 unit to hand-write and no `podman generate systemd` output to keep in sync. A
 generated unit cannot be `systemctl enable`d — `[Install] WantedBy=default.target`
-in the file is what makes it start at boot.
+in the file is what makes it start at boot. Install it as committed and do not
+edit `Image=` away from the floating `:latest` tag, or `AutoUpdate=registry`
+stops receiving deploys.
 
 `start` taking about one `HealthInterval` is expected, not a hang: with
 `Notify=healthy`, systemd waits for the first passing health check before calling
