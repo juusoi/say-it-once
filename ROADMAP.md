@@ -133,10 +133,8 @@ warning count, chips and a card label per player, and stays visible through ever
 
 Small gameplay and UX extensions that were deliberately kept out of the initial PR (#10):
 
-- **Mute toggle for Web Audio tones.** Synthesised tones work well around a table, but there is
-  currently no way to silence them in a quiet setting without muting the device — which also
-  affects speech feedback on some mobile browsers. A single toggle on the game screen (keeping
-  the labelled light active either way) covers it.
+- ~~**Mute toggle for Web Audio tones.**~~ **Done:** the *Äänet* / *Mykistetty* toggle in the
+  game header silences synthesised tones while keeping the visual signal badges active.
 - **Configurable or optional turn timer.** `TURN_SECONDS` is a constant (`20`) in `js/game.js`.
   A selector on the setup screen (e.g. *15 s*, *20 s*, *30 s*, *Ei aikarajaa*) would let a group
   dial the pressure up for a fast round or turn the clock off for casual play.
@@ -170,8 +168,9 @@ Not urgent, mostly not user-visible, listed so it isn't rediscovered from scratc
   wired with `addEventListener` and inline `style=` attributes were moved to classes, so
   `deploy/Caddyfile` drops `'unsafe-inline'` from both `script-src` and `style-src` and
   `noUnusedVariables` is back on in `biome.jsonc`.
-- `showScreen(id)` switches screens but does not move keyboard focus; it is the natural home for
-  that.
+- ~~`showScreen(id)` switches screens but does not move keyboard focus; it is the natural home for
+  that.~~ **Done:** `showScreen(id)` focuses a safe non-input landmark per screen (avoiding
+  `#manual-input` so Spacebar push-to-talk keeps working).
 - ~~Nothing stops two players having the same name.~~ **Done:** `validatePlayerNames()` in
   `js/rules.js` rejects duplicate names (trimmed, NFC- and case-folded).
 

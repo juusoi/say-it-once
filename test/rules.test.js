@@ -48,22 +48,22 @@ test('warningCountLabel uses the Finnish singular only at exactly one', () => {
 });
 
 test('warningMessage appends the yellow card phrase at one warning', () => {
-  assert.equal(warningMessage('Väärä vastaus!', 1), 'Väärä vastaus! 🟨 Keltainen kortti.');
+  assert.equal(warningMessage('Väärä vastaus!', 1), 'Väärä vastaus! Keltainen kortti.');
 });
 
 test('warningMessage appends the red card phrase, and elimination, at two', () => {
-  assert.equal(warningMessage('Väärä vastaus!', 2), 'Väärä vastaus! 🟥 Punainen kortti — pois pelistä.');
+  assert.equal(warningMessage('Väärä vastaus!', 2), 'Väärä vastaus! Punainen kortti — pois pelistä.');
 });
 
 test('warningMessage does not claim elimination while the player may still be reinstated', () => {
   const msg = warningMessage('Aika loppui!', 2, false);
-  assert.match(msg, /🟥 Punainen kortti/);
+  assert.match(msg, /Punainen kortti/);
   assert.doesNotMatch(msg, /pois pelistä/);
 });
 
 test('warningMessage keeps the caller-supplied reason prefix intact', () => {
-  assert.equal(warningMessage('Aika loppui!', 1), 'Aika loppui! 🟨 Keltainen kortti.');
-  assert.equal(warningMessage('Helsinki on jo sanottu!', 2), 'Helsinki on jo sanottu! 🟥 Punainen kortti — pois pelistä.');
+  assert.equal(warningMessage('Aika loppui!', 1), 'Aika loppui! Keltainen kortti.');
+  assert.equal(warningMessage('Helsinki on jo sanottu!', 2), 'Helsinki on jo sanottu! Punainen kortti — pois pelistä.');
 });
 
 test('answerCountLabel uses the Finnish singular only at exactly one', () => {
@@ -76,11 +76,11 @@ test('answerCountLabel uses the Finnish singular only at exactly one', () => {
 test('eliminationReasonMessage pairs the player name with the red card reason', () => {
   assert.equal(
     eliminationReasonMessage('Mikko', 'Aika loppui!', 2),
-    'Mikko: Aika loppui! 🟥 Punainen kortti — pois pelistä.'
+    'Mikko: Aika loppui! Punainen kortti — pois pelistä.'
   );
   assert.equal(
     eliminationReasonMessage('Anna', 'Helsinki on jo sanottu!', 2),
-    'Anna: Helsinki on jo sanottu! 🟥 Punainen kortti — pois pelistä.'
+    'Anna: Helsinki on jo sanottu! Punainen kortti — pois pelistä.'
   );
 });
 
@@ -147,7 +147,7 @@ test('deriveGameState finishes the full round when a player gets a red card mid-
   assert.equal(endState.endReason, 'eliminations');
   assert.equal(endState.players[1].eliminated, false);
   assert.deepEqual(endState.lastEliminationReasons, [
-    'Anna: Aika loppui! 🟥 Punainen kortti — pois pelistä.'
+    'Anna: Aika loppui! Punainen kortti — pois pelistä.'
   ]);
 });
 
@@ -526,20 +526,20 @@ test('winnerHeadline formats elimination and all_answered endings', () => {
       endReason: 'eliminations',
       players: [{ name: 'Anna', eliminated: false }, { name: 'Mikko', eliminated: true }]
     }),
-    '🏆 Anna voitti!'
+    'Anna voitti!'
   );
   assert.equal(
     winnerHeadline({
       endReason: 'all_answered',
       players: [{ name: 'Anna', eliminated: false }, { name: 'Mikko', eliminated: true }]
     }),
-    '🏆 Anna voitti! Kaikki vastaukset sanottu.'
+    'Anna voitti! Kaikki vastaukset sanottu.'
   );
   assert.equal(
     winnerHeadline({
       endReason: 'all_answered',
       players: [{ name: 'Anna', eliminated: false }, { name: 'Mikko', eliminated: false }]
     }),
-    '🏆 Kaikki vastaukset sanottu!'
+    'Kaikki vastaukset sanottu!'
   );
 });
