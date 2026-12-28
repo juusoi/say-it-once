@@ -8,15 +8,26 @@ The UI is entirely in Finnish. This README is in English.
 
 ## Rules
 
-- Each player, in turn, gives one answer belonging to the active category, within 30 seconds
+- Before every turn, a **5-second transition screen** shows who is up next, the round status
+  (and a new-round banner at the start of each round), and current yellow/red cards — never
+  previously answered words.
+- Each player, in turn, gives one answer belonging to the active category, within **20 seconds**
   (tap the mic button, hold Spacebar, or type an answer).
 - An answer that has **already been said**, that **isn't valid for the category**, or that
   **takes longer than the timer** earns a warning. 🟨
 - **Warning 1 is a yellow card; warning 2 is a red card and you're out.** A correct answer
   shows a green light and a chime, a warning a yellow light and tone, the red card a distinct
   red signal.
-- Last player standing wins (or the round ends if every answer in the category is used), and
-  the results screen lists players in finishing order with the answers each player said.
+- **Full-round completion:** every active player who started a round gets to finish their turn
+  in that round before elimination ends the game. If **every** player in a round gets a red card
+  in the same round, nobody is eliminated yet — they continue into a sudden-death extra round
+  (*Jatkokierros*) at 1 warning each until at least one player survives a round.
+- **Pause & rewind:** tap *Tauko* at any time (or *Korjaa / peru vuoroja* on the winner screen)
+  to freeze the timer and mic, undo recent turns, or flip the previous turn between right and
+  wrong (with a moderator override if needed).
+- Last player standing at the end of a round wins (or the game ends immediately if every answer
+  in the category is used), and the results screen lists players in finishing order with the
+  answers each player said.
 
 Answers are matched in four tiers: the base form, any hand-written inflected forms, the
 base form's **stem** plus a Finnish case ending (so *Porvoossa* and *Helsingissä* work without
@@ -63,7 +74,7 @@ See [deploy/README.md](deploy/README.md) for how that reaches the server.
 index.html          markup for the four screens (setup, admin, game, winner)
 css/styles.css      all styling
 js/matching.js      normalize / stem / Levenshtein / matchAnswer — pure, no DOM
-js/rules.js         warning-to-card rule, Finnish labels, result ranking — pure, no DOM
+js/rules.js         warning-to-card rule, Finnish labels, result ranking, pure history-replay round engine — pure, no DOM
 js/categories.js    the category data — city list, inflected forms, defaults
 js/version.js       the app version constant, shown in the page footer
 js/game.js          state, screen switching, speech, timer, sound/light, game logic

@@ -50,9 +50,15 @@
   .btn-primary:hover{filter:brightness(1.08);}
   .btn-primary:disabled{opacity:0.4;cursor:not-allowed;}
   .btn-danger{background:var(--danger);color:var(--cream);}
+  .btn-sm{padding:7px 12px;font-size:13px;}
   .remove-btn{background:none;color:var(--cream-dim);font-size:18px;padding:6px 10px;}
   .row-between{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;}
   .link-btn{background:none;color:var(--ice);font-size:13px;text-decoration:underline;padding:0;}
+
+  .game-header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;}
+  .round-indicator{font-family:'Space Grotesk', sans-serif;font-size:14px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--ice);}
+  .round-banner{display:inline-block;background:rgba(127,179,176,0.16);border:1px solid var(--ice);border-radius:999px;padding:5px 14px;font-family:'Space Grotesk', sans-serif;font-size:13px;font-weight:700;color:var(--ice);margin-bottom:14px;}
+  .round-banner.sudden-death{background:rgba(244,196,48,0.16);border-color:var(--card-yellow);color:var(--card-yellow);}
 
   .stage{text-align:center;position:relative;overflow:hidden;}
   .stage::before{
@@ -125,6 +131,16 @@
   .result-rank-name{font-weight:700;font-size:15px;}
   .result-count{font-size:12px;font-weight:600;color:var(--ice);flex:0 0 auto;}
   .result-answers{font-size:13px;color:var(--cream-dim);line-height:1.5;}
+  .pause-title{margin:0 0 6px;font-size:20px;}
+  .pause-summary{margin:0 0 16px;font-size:13px;color:var(--cream-dim);}
+  .pause-entry{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px;}
+  .pause-entry-label{font-size:11px;letter-spacing:0.1em;text-transform:uppercase;color:var(--ice);margin-bottom:6px;font-weight:700;}
+  .pause-entry-details{font-size:14px;line-height:1.45;margin-bottom:12px;}
+  .pause-msg{font-size:13px;font-weight:600;color:var(--card-yellow);margin:8px 0 10px;}
+  .pause-actions{display:flex;flex-wrap:wrap;gap:8px;}
+  .pause-actions button:disabled{opacity:0.4;cursor:not-allowed;}
+  .winner-actions{display:flex;flex-direction:column;gap:10px;}
+  .winner-actions button{width:100%;}
   .hidden{display:none !important;}
   .admin-error{color:var(--danger);font-size:13px;margin-top:8px;min-height:18px;}
   .admin-ok{color:var(--ice);font-size:13px;margin-top:8px;min-height:18px;}

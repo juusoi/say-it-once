@@ -53,10 +53,24 @@
 
   <!-- GAME -->
   <div id="game-screen" class="hidden">
-    <div class="panel stage">
+    <div class="game-header">
+      <div class="round-indicator" id="round-indicator">Kierros 1</div>
+      <button id="pause-btn" class="btn-ghost btn-sm" type="button" onclick="pauseGame()">Tauko</button>
+    </div>
+
+    <div id="transition-stage" class="panel stage hidden">
+      <div class="round-banner hidden" id="new-round-banner" role="status" aria-live="polite"></div>
+      <div class="turn-label">Seuraavana vuorossa</div>
+      <div class="turn-name" id="transition-player-name">—</div>
+      <div class="turn-timer" id="transition-timer" role="timer" aria-label="Siirtymälaskuri">5 s</div>
+      <div class="hint">Anna laite seuraavalle pelaajalle</div>
+      <div class="feedback" id="transition-feedback" role="status" aria-live="polite"></div>
+    </div>
+
+    <div id="turn-stage" class="panel stage hidden">
       <div class="turn-label">Vuorossa</div>
       <div class="turn-name" id="current-player-name">—</div>
-      <div class="turn-timer" id="timer" role="timer" aria-label="Aikalaskuri">30 s</div>
+      <div class="turn-timer" id="timer" role="timer" aria-label="Aikalaskuri">20 s</div>
       <div class="signal idle" id="signal">
         <span class="signal-dot" aria-hidden="true"></span>
         <span class="signal-label" id="signal-label" aria-live="polite">Valmiina</span>
@@ -72,6 +86,30 @@
       </div>
       <div class="feedback" id="feedback" role="status" aria-live="polite"></div>
     </div>
+
+    <div id="pause-panel" class="panel pause-panel hidden">
+      <h2 class="pause-title">Peli tauolla</h2>
+      <p class="pause-summary" id="pause-summary"></p>
+
+      <div class="pause-entry" id="pause-entry-card">
+        <div class="pause-entry-label">Edellinen vuoro</div>
+        <div class="pause-entry-details" id="pause-entry-details">Ei vielä pelattuja vuoroja.</div>
+        <div class="manual-row hidden" id="pause-override-input-row">
+          <input type="text" id="pause-answer-input" placeholder="Kirjoita hyväksyttävä vastaus" aria-label="Hyväksyttävä vastaus">
+        </div>
+        <div class="pause-msg hidden" id="pause-entry-message" role="status" aria-live="polite"></div>
+        <div class="pause-actions" id="pause-actions">
+          <button id="btn-undo-turn" class="btn-ghost" type="button" onclick="undoTurnFromPause()">Peru vuoro</button>
+          <button id="btn-mark-ok" class="btn-ghost hidden" type="button" onclick="markLastEntryOk()">Merkitse oikeaksi</button>
+          <button id="btn-override-ok" class="btn-primary hidden" type="button" onclick="overrideLastEntryOk()">Hyväksy silti</button>
+          <button id="btn-mark-wrong" class="btn-danger hidden" type="button" onclick="markLastEntryWrong()">Merkitse vääräksi</button>
+        </div>
+      </div>
+
+      <p class="limitation" id="pause-rewind-note"></p>
+      <button class="btn-primary" style="width:100%;" type="button" onclick="resumeGame()">Jatka peliä</button>
+    </div>
+
     <div class="panel scoreboard" id="scoreboard"></div>
     <p class="limitation" id="game-limitation-note"></p>
   </div>
@@ -81,7 +119,10 @@
     <div class="winner-reason hidden" id="winner-reason" role="status"></div>
     <div class="results-heading" id="results-heading"></div>
     <div class="results-list" id="results-list"></div>
-    <button class="btn-primary" style="width:100%;" onclick="resetGame()">Uusi peli</button>
+    <div class="winner-actions">
+      <button class="btn-ghost" type="button" onclick="openPauseFromWinner()">Korjaa / peru vuoroja</button>
+      <button class="btn-primary" type="button" onclick="resetGame()">Uusi peli</button>
+    </div>
   </div>
 
   <div class="page-footer" id="version-line"></div>

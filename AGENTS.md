@@ -6,8 +6,11 @@ changing code, tests, CI, or deploy configuration.
 ## Overview & language split
 
 `say-it-once` is a single-device party game in Finnish. One phone or laptop is passed around;
-each player has 30 seconds on their turn to say (via Web Speech API) or type an answer in the
-active category without repeating an earlier answer.
+before every turn a 5-second transition screen announces the next player and round status, and
+then the player has 20 seconds to say (via Web Speech API) or type an answer in the active
+category without repeating an earlier answer. Rounds always complete for every active player
+who entered the round (with a sudden-death extra round if everyone in the round gets a red
+card), and the game can be paused to rewind or correct recent turns.
 
 - **All user-facing UI and game copy is in Finnish** (`index.html`, `js/rules.js`, `js/game.js`,
   `js/categories.js`). Keep Finnish grammar and inflections accurate (e.g. `1 varoitus` vs
@@ -34,7 +37,12 @@ active category without repeating an earlier answer.
    `js/categories.js`, and `js/version.js` are pure (no DOM, no `window`/`document`) and end
    with `if(typeof module !== 'undefined') module.exports = { ... }`. A no-op in the browser,
    a CommonJS export in Node. Put any new rules, matching, or data validation logic behind this
-   seam so `node:test` can cover it directly.
+   seam so `node:test` can cover it directly. In particular, round progression, full-round
+   completion, sudden death, and undo/edit state recomputation live in `js/rules.js`
+   (`deriveGameState`, `undoLastEntry`, `editLastEntry`) as a pure replay over turn history.
+5. **Never display previously answered words during active play.** Showing accepted answers
+   mid-game would eliminate the memory challenge of not repeating earlier words. Answered words
+   belong **only** on the end-of-category results screen (`#winner-screen`).
 
 ## Verification commands & traps
 
