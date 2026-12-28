@@ -31,5 +31,50 @@ function warningMessage(prefix, warnings){
   return prefix;
 }
 
+// Finnish singular only at exactly one: "1 vastaus" but "0 vastausta" and
+// "2 vastausta".
+function answerCountLabel(count){
+  return `${count} ${count === 1 ? 'vastaus' : 'vastausta'}`;
+}
+
+// Shown on the end-of-game screen when the final elimination ends the match
+// (e.g. down to two players), so the reason for the decisive red card is not
+// hidden by the immediate screen switch.
+function eliminationReasonMessage(playerName, prefix, warnings){
+  return `${playerName}: ${warningMessage(prefix, warnings)}`;
+}
+
+// Order players for the end-of-category results: survivors first (most
+// accepted answers, then fewest warnings), then eliminated players in reverse
+// elimination order so the runner-up is second and the first out is last.
+function rankPlayers(list){
+  return list
+    .map((player, index) => ({ player, index }))
+    .sort((a, b) => {
+      const pa = a.player;
+      const pb = b.player;
+      if(pa.eliminated !== pb.eliminated) return pa.eliminated ? 1 : -1;
+      if(pa.eliminated){
+        const elimDiff = (pb.eliminatedAt || 0) - (pa.eliminatedAt || 0);
+        if(elimDiff !== 0) return elimDiff;
+      }
+      const ansDiff = (pb.answers ? pb.answers.length : 0) - (pa.answers ? pa.answers.length : 0);
+      if(ansDiff !== 0) return ansDiff;
+      const warnDiff = (pa.warnings || 0) - (pb.warnings || 0);
+      if(warnDiff !== 0) return warnDiff;
+      return a.index - b.index;
+    })
+    .map(entry => entry.player);
+}
+
 // No-op in the browser; a real CommonJS module in Node.
-if(typeof module !== 'undefined') module.exports = { cardForWarnings, warningCountLabel, warningMessage };
+if(typeof module !== 'undefined'){
+  module.exports = {
+    cardForWarnings,
+    warningCountLabel,
+    warningMessage,
+    answerCountLabel,
+    eliminationReasonMessage,
+    rankPlayers
+  };
+}
