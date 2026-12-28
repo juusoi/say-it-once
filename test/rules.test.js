@@ -9,7 +9,10 @@ const {
   warningMessage,
   answerCountLabel,
   eliminationReasonMessage,
-  rankPlayers
+  rankPlayers,
+  deriveGameState,
+  undoLastEntry,
+  editLastEntry
 } = require('../js/rules.js');
 
 test('cardForWarnings maps a warning count to a card', () => {
@@ -83,4 +86,228 @@ test('rankPlayers breaks ties among surviving players by answer count then fewer
   ];
   const ranked = rankPlayers(input);
   assert.deepEqual(ranked.map(p => p.name), ['Liisa', 'Mikko', 'Anna']);
+});
+
+// ---------- HISTORY-REPLAY ROUND ENGINE ----------
+
+test('deriveGameState starts at round 1 with isNewRound true and all players in queue', () => {
+  const state = deriveGameState(['Anna', 'Mikko'], [], 10);
+  assert.equal(state.round, 1);
+  assert.equal(state.suddenDeath, false);
+  assert.equal(state.isNewRound, true);
+  assert.equal(state.currentIndex, 0);
+  assert.deepEqual(state.roundQueue, [0, 1]);
+  assert.equal(state.gameOver, false);
+  assert.equal(state.endReason, null);
+  assert.equal(state.usedAnswers.size, 0);
+  assert.equal(state.players.length, 2);
+});
+
+test('deriveGameState finishes the full round when a player gets a red card mid-round (2 players)', () => {
+  const history = [
+    // Round 1: Anna yellow, Mikko ok
+    { round: 1, playerIndex: 0, outcome: 'invalid', raw: 'foo', canonical: null, reasonPrefix: '"foo" ei kelpaa tässä kategoriassa!' },
+    { round: 1, playerIndex: 1, outcome: 'ok', raw: 'helsinki', canonical: 'helsinki', reasonPrefix: null },
+    // Round 2: Anna red card — Mikko still gets to finish Round 2!
+    { round: 2, playerIndex: 0, outcome: 'timeout', raw: null, canonical: null, reasonPrefix: 'Aika loppui!' }
+  ];
+
+  const midRound = deriveGameState(['Anna', 'Mikko'], history, 10);
+  assert.equal(midRound.gameOver, false, 'round must complete before ending the game');
+  assert.equal(midRound.round, 2);
+  assert.equal(midRound.isNewRound, false);
+  assert.equal(midRound.currentIndex, 1);
+  assert.equal(midRound.players[0].warnings, 2);
+  assert.equal(midRound.players[0].eliminated, true);
+
+  // Mikko finishes Round 2 with a valid answer -> game ends with Mikko winning.
+  const endState = deriveGameState(['Anna', 'Mikko'], [
+    ...history,
+    { round: 2, playerIndex: 1, outcome: 'ok', raw: 'turku', canonical: 'turku', reasonPrefix: null }
+  ], 10);
+  assert.equal(endState.gameOver, true);
+  assert.equal(endState.endReason, 'eliminations');
+  assert.equal(endState.players[1].eliminated, false);
+  assert.deepEqual(endState.lastEliminationReasons, [
+    'Anna: Aika loppui! 🟥 Punainen kortti — pois pelistä.'
+  ]);
+});
+
+test('deriveGameState finishes the full round in a 3-player game when two players get red cards', () => {
+  const history = [
+    // Round 1: Anna and Mikko get yellow, Liisa ok
+    { round: 1, playerIndex: 0, outcome: 'invalid', raw: 'x', canonical: null, reasonPrefix: '"x" ei kelpaa!' },
+    { round: 1, playerIndex: 1, outcome: 'invalid', raw: 'y', canonical: null, reasonPrefix: '"y" ei kelpaa!' },
+    { round: 1, playerIndex: 2, outcome: 'ok', raw: 'helsinki', canonical: 'helsinki', reasonPrefix: null },
+    // Round 2: Anna red, Mikko red -> Liisa still gets her turn
+    { round: 2, playerIndex: 0, outcome: 'timeout', raw: null, canonical: null, reasonPrefix: 'Aika loppui!' },
+    { round: 2, playerIndex: 1, outcome: 'timeout', raw: null, canonical: null, reasonPrefix: 'Aika loppui!' }
+  ];
+
+  const midRound = deriveGameState(['Anna', 'Mikko', 'Liisa'], history, 10);
+  assert.equal(midRound.gameOver, false);
+  assert.equal(midRound.currentIndex, 2);
+  assert.equal(midRound.round, 2);
+
+  const endState = deriveGameState(['Anna', 'Mikko', 'Liisa'], [
+    ...history,
+    { round: 2, playerIndex: 2, outcome: 'ok', raw: 'turku', canonical: 'turku', reasonPrefix: null }
+  ], 10);
+  assert.equal(endState.gameOver, true);
+  assert.equal(endState.endReason, 'eliminations');
+  assert.equal(endState.lastEliminationReasons.length, 2);
+  assert.equal(endState.players[2].eliminated, false);
+});
+
+test('deriveGameState triggers sudden death when all active players get a red card in the same round', () => {
+  const history = [
+    // Round 1: both get yellow
+    { round: 1, playerIndex: 0, outcome: 'timeout', raw: null, canonical: null, reasonPrefix: 'Aika loppui!' },
+    { round: 1, playerIndex: 1, outcome: 'timeout', raw: null, canonical: null, reasonPrefix: 'Aika loppui!' },
+    // Round 2: both get red in the same round
+    { round: 2, playerIndex: 0, outcome: 'timeout', raw: null, canonical: null, reasonPrefix: 'Aika loppui!' },
+    { round: 2, playerIndex: 1, outcome: 'invalid', raw: 'zzz', canonical: null, reasonPrefix: '"zzz" ei kelpaa!' }
+  ];
+
+  const state = deriveGameState(['Anna', 'Mikko'], history, 10);
+  assert.equal(state.gameOver, false);
+  assert.equal(state.suddenDeath, true);
+  assert.equal(state.round, 3);
+  assert.equal(state.isNewRound, true);
+  assert.equal(state.currentIndex, 0);
+  assert.deepEqual(state.roundQueue, [0, 1]);
+  assert.equal(state.players[0].warnings, 1);
+  assert.equal(state.players[0].eliminated, false);
+  assert.equal(state.players[0].eliminatedAt, null);
+  assert.equal(state.players[1].warnings, 1);
+  assert.equal(state.players[1].eliminated, false);
+  assert.equal(state.players[1].eliminatedAt, null);
+
+  // Round 3 (sudden death): Anna survives, Mikko gets red -> Anna wins!
+  const afterSD = deriveGameState(['Anna', 'Mikko'], [
+    ...history,
+    { round: 3, playerIndex: 0, outcome: 'ok', raw: 'oulu', canonical: 'oulu', reasonPrefix: null },
+    { round: 3, playerIndex: 1, outcome: 'timeout', raw: null, canonical: null, reasonPrefix: 'Aika loppui!' }
+  ], 10);
+  assert.equal(afterSD.gameOver, true);
+  assert.equal(afterSD.endReason, 'eliminations');
+  assert.equal(afterSD.players[0].eliminated, false);
+  assert.equal(afterSD.players[1].eliminated, true);
+});
+
+test('deriveGameState sudden death only reinstates players who entered that round', () => {
+  const history = [
+    // Round 1: Anna yellow, Mikko yellow, Liisa yellow
+    { round: 1, playerIndex: 0, outcome: 'timeout', raw: null, canonical: null, reasonPrefix: 'Aika loppui!' },
+    { round: 1, playerIndex: 1, outcome: 'timeout', raw: null, canonical: null, reasonPrefix: 'Aika loppui!' },
+    { round: 1, playerIndex: 2, outcome: 'timeout', raw: null, canonical: null, reasonPrefix: 'Aika loppui!' },
+    // Round 2: Anna red (eliminated), Mikko ok, Liisa ok -> Round 3 has [Mikko, Liisa]
+    { round: 2, playerIndex: 0, outcome: 'timeout', raw: null, canonical: null, reasonPrefix: 'Aika loppui!' },
+    { round: 2, playerIndex: 1, outcome: 'ok', raw: 'helsinki', canonical: 'helsinki', reasonPrefix: null },
+    { round: 2, playerIndex: 2, outcome: 'ok', raw: 'turku', canonical: 'turku', reasonPrefix: null },
+    // Round 3: both Mikko and Liisa get red -> sudden death for Mikko & Liisa only; Anna stays eliminated
+    { round: 3, playerIndex: 1, outcome: 'timeout', raw: null, canonical: null, reasonPrefix: 'Aika loppui!' },
+    { round: 3, playerIndex: 2, outcome: 'timeout', raw: null, canonical: null, reasonPrefix: 'Aika loppui!' }
+  ];
+
+  const state = deriveGameState(['Anna', 'Mikko', 'Liisa'], history, 10);
+  assert.equal(state.gameOver, false);
+  assert.equal(state.suddenDeath, true);
+  assert.equal(state.round, 4);
+  assert.deepEqual(state.roundQueue, [1, 2]);
+  assert.equal(state.players[0].eliminated, true);
+  assert.equal(state.players[1].eliminated, false);
+  assert.equal(state.players[1].warnings, 1);
+  assert.equal(state.players[2].eliminated, false);
+  assert.equal(state.players[2].warnings, 1);
+});
+
+test('deriveGameState ends immediately when all category answers are exhausted', () => {
+  const history = [
+    { round: 1, playerIndex: 0, outcome: 'ok', raw: 'helsinki', canonical: 'helsinki', reasonPrefix: null },
+    { round: 1, playerIndex: 1, outcome: 'ok', raw: 'turku', canonical: 'turku', reasonPrefix: null }
+  ];
+  const state = deriveGameState(['Anna', 'Mikko'], history, 2);
+  assert.equal(state.gameOver, true);
+  assert.equal(state.endReason, 'all_answered');
+});
+
+test('deriveGameState detects isNewRound at round boundaries', () => {
+  const h1 = [
+    { round: 1, playerIndex: 0, outcome: 'ok', raw: 'helsinki', canonical: 'helsinki', reasonPrefix: null }
+  ];
+  assert.equal(deriveGameState(['Anna', 'Mikko'], h1, 10).isNewRound, false);
+
+  const h2 = [
+    ...h1,
+    { round: 1, playerIndex: 1, outcome: 'ok', raw: 'turku', canonical: 'turku', reasonPrefix: null }
+  ];
+  const s2 = deriveGameState(['Anna', 'Mikko'], h2, 10);
+  assert.equal(s2.round, 2);
+  assert.equal(s2.isNewRound, true);
+  assert.equal(s2.currentIndex, 0);
+});
+
+test('undoLastEntry rewinds multiple turns across round boundaries cleanly', () => {
+  const history = [
+    { round: 1, playerIndex: 0, outcome: 'ok', raw: 'helsinki', canonical: 'helsinki', reasonPrefix: null },
+    { round: 1, playerIndex: 1, outcome: 'invalid', raw: 'foo', canonical: null, reasonPrefix: '"foo" ei kelpaa!' },
+    { round: 2, playerIndex: 0, outcome: 'ok', raw: 'turku', canonical: 'turku', reasonPrefix: null }
+  ];
+
+  // Undo 1 step: back to start of round 2, player 0, 'turku' freed
+  const h1 = undoLastEntry(history);
+  assert.equal(h1.length, 2);
+  assert.equal(history.length, 3, 'original history is not mutated');
+  const s1 = deriveGameState(['Anna', 'Mikko'], h1, 10);
+  assert.equal(s1.round, 2);
+  assert.equal(s1.isNewRound, true);
+  assert.equal(s1.currentIndex, 0);
+  assert.equal(s1.usedAnswers.has('turku'), false);
+
+  // Undo 2nd step: back to round 1, player 1, Mikko's warning removed
+  const h2 = undoLastEntry(h1);
+  const s2 = deriveGameState(['Anna', 'Mikko'], h2, 10);
+  assert.equal(s2.round, 1);
+  assert.equal(s2.isNewRound, false);
+  assert.equal(s2.currentIndex, 1);
+  assert.equal(s2.players[1].warnings, 0);
+});
+
+test('editLastEntry flips invalid/timeout to ok (reinstates red-carded player and records answer)', () => {
+  const history = [
+    { round: 1, playerIndex: 0, outcome: 'timeout', raw: null, canonical: null, reasonPrefix: 'Aika loppui!' },
+    { round: 1, playerIndex: 1, outcome: 'ok', raw: 'helsinki', canonical: 'helsinki', reasonPrefix: null },
+    { round: 2, playerIndex: 0, outcome: 'invalid', raw: 'porvoossa', canonical: null, reasonPrefix: '"porvoossa" ei kelpaa!' }
+  ];
+  // Before edit: Anna has red card
+  const before = deriveGameState(['Anna', 'Mikko'], history, 10);
+  assert.equal(before.players[0].warnings, 2);
+  assert.equal(before.players[0].eliminated, true);
+
+  // Flip to ok (e.g. matched canonical or moderator override)
+  const edited = editLastEntry(history, { outcome: 'ok', canonical: 'porvoo', reasonPrefix: null });
+  const after = deriveGameState(['Anna', 'Mikko'], edited, 10);
+  assert.equal(after.players[0].warnings, 1);
+  assert.equal(after.players[0].eliminated, false);
+  assert.equal(after.players[0].eliminatedAt, null);
+  assert.equal(after.usedAnswers.has('porvoo'), true);
+  assert.deepEqual(after.players[0].answers, ['porvoo']);
+  assert.equal(after.currentIndex, 1);
+});
+
+test('editLastEntry flips ok to invalid (frees answer and applies warning/card)', () => {
+  const history = [
+    { round: 1, playerIndex: 0, outcome: 'ok', raw: 'helsinki', canonical: 'helsinki', reasonPrefix: null }
+  ];
+  const edited = editLastEntry(history, {
+    outcome: 'invalid',
+    canonical: null,
+    reasonPrefix: '"helsinki" merkittiin vääräksi!'
+  });
+  const after = deriveGameState(['Anna', 'Mikko'], edited, 10);
+  assert.equal(after.usedAnswers.has('helsinki'), false);
+  assert.deepEqual(after.players[0].answers, []);
+  assert.equal(after.players[0].warnings, 1);
+  assert.equal(after.currentIndex, 1);
 });

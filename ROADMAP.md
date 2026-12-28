@@ -5,15 +5,17 @@ Nothing here is committed to — it's a menu with the trade-offs written down.
 
 ## Where it stands
 
-The game is playable end to end: setup, 30-second timed turns, yellow/red card escalation,
-sound/light signals, elimination, winner. It is deployed publicly — a container image built by
-GitHub Actions, served by Caddy, pulled by the server via `podman auto-update`. See
-[deploy/README.md](deploy/README.md).
+The game is playable end to end: setup, 5-second pre-turn transition, 20-second timed turns,
+full-round completion with sudden-death extra rounds, yellow/red card escalation, pause and
+multi-step rewind/edit, sound/light signals, elimination, and results. It is deployed publicly
+— a container image built by GitHub Actions, served by Caddy, pulled by the server via
+`podman auto-update`. See [deploy/README.md](deploy/README.md).
 
-Items 3, 4, 5 and 6 below are done. Every city accepts the form a Finnish speaker actually
-says, the fuzzy fallback no longer accepts near-miss nonsense, the turn timer and warning/card
-escalation are in place with unit tests (`js/matching.js`, `js/rules.js`), and the footer shows
-the semantic version (`js/version.js`).
+Items 3, 4, 5, 6 and 7 below are done. Every city accepts the form a Finnish speaker actually
+says, the fuzzy fallback no longer accepts near-miss nonsense, the turn timer, full-round
+history-replay engine (`deriveGameState`), pause/rewind, and warning/card escalation are in
+place with unit tests (`js/matching.js`, `js/rules.js`), and the footer shows the semantic
+version (`js/version.js`).
 
 What's left is dominated by one thing: there are effectively **one and a half categories**.
 That is now the only problem that seriously limits the game.
@@ -134,7 +136,26 @@ Small gameplay and UX extensions that were deliberately kept out of the initial 
   down to `0 s`. Shifting the timer style (and optionally playing a soft tick) in the final
   5 seconds lets players feel the deadline without staring at the digits.
 
-## 7. Internal cleanups
+## 7. Pre-turn transition, full-round completion & pause/rewind — **done**
+
+Three gameplay improvements built on one architectural change: replacing ad-hoc mutable turn
+counters with an ordered turn `history` array replayed by a pure `deriveGameState()` function
+in `js/rules.js`.
+
+- **Event-history replay for undo/edit.** Because `deriveGameState(playerNames, history, total)`
+  is pure and deterministic, undoing up to 2 rounds (`2 * players.length` turns) or flipping
+  the previous entry between right and wrong (including moderator overrides) automatically
+  recomputes warnings, red cards, sudden death, `usedAnswers`, and turn order without fragile
+  inverse mutations.
+- **Full-round completion & sudden death (*Jatkokierros*).** Elimination end-of-game is checked
+  only after every active player who started the round has taken their turn. If everyone in a
+  round receives a red card in that same round, they continue into a sudden-death extra round
+  at 1 warning each until at least one player survives a round.
+- **5-second pre-turn transition & 20-second turn timer.** Every turn begins with an
+  unskippable 5-second handoff screen announcing the next player, round status, and cards —
+  while strictly never revealing previously answered words during active play.
+
+## 8. Internal cleanups
 
 Not urgent, mostly not user-visible, listed so it isn't rediscovered from scratch:
 

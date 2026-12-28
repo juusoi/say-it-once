@@ -18,9 +18,11 @@ Note the glob. `node --test test/` **fails** — Node resolves the directory as 
   load-bearing case is the sweep over all 72 cities in the form a Finnish speaker actually
   says, guarded by a second test that the corpus still matches the city list, so adding a city
   can't silently skip the sweep.
-- `test/rules.test.js` — the warning-to-card decision, Finnish labels and end-of-round
-  ranking: `cardForWarnings` (warning 2 is the red card), `warningCountLabel` (singular only
-  at 1), `warningMessage`, `answerCountLabel`, `eliminationReasonMessage` and `rankPlayers`.
+- `test/rules.test.js` — the warning-to-card decision, Finnish labels, end-of-round ranking,
+  and pure history-replay round engine: `cardForWarnings` (warning 2 is the red card),
+  `warningCountLabel` (singular only at 1), `warningMessage`, `answerCountLabel`,
+  `eliminationReasonMessage`, `rankPlayers`, `deriveGameState` (full-round completion,
+  sudden-death extra rounds, `isNewRound`), `undoLastEntry` and `editLastEntry`.
 - `test/version.test.js` — the app version is a `MAJOR.MINOR.PATCH` string with no leading
   zeroes, matching the format the footer shows and README.md documents.
 - `test/categories.test.js` — structural validation of the shipped data: unique lowercase
@@ -132,26 +134,41 @@ regression is back.
 - The first warning is a yellow card 🟨; the second is a red card 🟥 and eliminates the player.
 - The eliminated row dims to muted text (not a washed-out low-contrast row) and is labelled
   *🟥 Punainen — pois pelistä*.
-- Turn order skips eliminated players.
-- Last player standing triggers the winner screen **and stops the timer**; *Uusi peli* returns
-  to setup with no stale feedback message left over.
+- Turn order skips eliminated players on subsequent rounds.
+- **Full-round completion:** in a 2- or 3-player game, if an earlier player in the round gets a
+  red card, the remaining active players still get their turn before the round ends.
+- **All-red sudden death:** if every active player in a round gets a red card in that same
+  round, none of them are eliminated yet — a *Jatkokierros* begins with those players at 1
+  warning each until at least one player survives a round.
+- Last player standing at the end of a round triggers the winner screen **and stops the timer**;
+  *Uusi peli* returns to setup with no stale feedback message left over.
 - In a 2-player game, the winner screen states the decisive red-card reason (e.g.
   `Mikko: Aika loppui! 🟥 Punainen kortti — pois pelistä.`) just as >2-player rounds do.
 - The winner screen lists the category results in finishing order (winner first, then
   eliminated players in reverse elimination order) with each player's accepted answers.
 
-### 4. Turn timer
+### 4. Pre-turn transition, 20 s timer, pause & rewind
 
-- On starting a game the countdown shows *30 s* next to the current player and ticks down.
+- Before every turn, the **5-second transition screen** counts down to 0 (no skip button),
+  showing the next player's name, round indicator, yellow/red cards on the scoreboard (and
+  **never** previously answered words), plus a *Kierros N alkaa!* banner at the start of each
+  round (or *Jatkokierros — Kierros N alkaa!* on sudden death).
+- When the transition finishes, the active turn starts with a **20 s** countdown and ticks down.
 - Let it reach 0 without answering: feedback reads *Aika loppui! 🟨 Keltainen kortti.*, the
-  yellow light and tone fire, and the turn advances with a fresh *30 s*.
+  yellow light and tone fire, and the game moves to the 5-second transition for the next player.
 - Time out the **same** player twice (or time out once and give them one bad answer): the second
-  warning is a red card and eliminates them.
+  warning is a red card and eliminates them (at the end of the round if another player survives).
 - Press the mic, then let the timer expire while *Kuuntelen…* is showing: the mic button stops
   pulsing and the mic is released, and a late recognition result does **not** score — the
   timeout is the only warning.
-- The timer restarts after every accepted answer and after every warning, and no second timer
-  stacks up (the countdown should decrement once per second, not faster).
+- **Pause / resume:** tap *Tauko* during either the 5 s transition or the 20 s active turn. The
+  timer freezes, the mic stops, Spacebar push-to-talk is blocked, and `#pause-panel` opens.
+  Tap *Jatka peliä* to resume from the exact remaining time.
+- **Undo & edit from pause:** from `#pause-panel` (or *Korjaa / peru vuoroja* on the winner
+  screen), test *Peru vuoro* (repeatable across turns up to 2 rounds), *Merkitse oikeaksi*
+  (auto-match + duplicate check, plus *Hyväksy silti* moderator override for words outside the
+  category list), and *Merkitse vääräksi*. Confirm warnings, cards, `usedAnswers`, and turn
+  order recompute accurately.
 
 ### 5. Sound and light
 

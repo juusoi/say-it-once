@@ -67,6 +67,133 @@ function rankPlayers(list){
     .map(entry => entry.player);
 }
 
+// Replay an ordered turn history into the complete, deterministic game state.
+// Keeping this pure (and deriving everything from `history` rather than mutating
+// counters ad hoc) means multi-step undo and right <-> wrong edits automatically
+// recompute warnings, red cards, sudden death, usedAnswers and turn order.
+//
+// Each history entry has the shape:
+//   {
+//     round: 1,
+//     playerIndex: 0,
+//     outcome: 'ok' | 'invalid' | 'duplicate' | 'timeout',
+//     raw: 'helsingissä',      // spoken/typed text, or null for timeout
+//     canonical: 'helsinki',   // non-null only when outcome === 'ok'
+//     reasonPrefix: '...'      // Finnish reason prefix when outcome !== 'ok'
+//   }
+function deriveGameState(playerNames, history, totalCategoryAnswers){
+  const players = playerNames.map(name => ({
+    name,
+    warnings: 0,
+    eliminated: false,
+    eliminatedAt: null,
+    answers: []
+  }));
+  const usedAnswers = new Set();
+  let eliminationOrder = 0;
+  let round = 1;
+  let suddenDeath = false;
+  let roundParticipants = players.map((_, idx) => idx);
+  let roundQueue = [...roundParticipants];
+  let roundEliminations = [];
+  let lastEliminationReasons = [];
+  let gameOver = false;
+  let endReason = null;
+
+  for(const entry of history){
+    if(gameOver) break;
+    const pIdx = entry.playerIndex;
+    const player = players[pIdx];
+    if(!player) continue;
+
+    const qIdx = roundQueue.indexOf(pIdx);
+    if(qIdx !== -1) roundQueue.splice(qIdx, 1);
+
+    if(entry.outcome === 'ok'){
+      if(entry.canonical){
+        usedAnswers.add(entry.canonical);
+        player.answers.push(entry.canonical);
+      }
+      if(typeof totalCategoryAnswers === 'number' && totalCategoryAnswers > 0 && usedAnswers.size >= totalCategoryAnswers){
+        gameOver = true;
+        endReason = 'all_answered';
+        lastEliminationReasons = [];
+        break;
+      }
+    } else {
+      player.warnings += 1;
+      if(cardForWarnings(player.warnings) === 'red'){
+        player.eliminated = true;
+        eliminationOrder += 1;
+        player.eliminatedAt = eliminationOrder;
+        roundEliminations.push({
+          playerIndex: pIdx,
+          reason: eliminationReasonMessage(player.name, entry.reasonPrefix || '', player.warnings)
+        });
+      }
+    }
+
+    // Elimination end-of-game is evaluated only when every active player who
+    // entered the round has taken their turn.
+    if(roundQueue.length === 0){
+      const survivors = roundParticipants.filter(idx => !players[idx].eliminated);
+      if(survivors.length === 0){
+        // All players who entered this round received a red card in the same
+        // round: reinstate them at 1 warning for a sudden-death extra round.
+        for(const idx of roundParticipants){
+          players[idx].warnings = 1;
+          players[idx].eliminated = false;
+          players[idx].eliminatedAt = null;
+        }
+        eliminationOrder -= roundEliminations.length;
+        round += 1;
+        suddenDeath = true;
+        roundQueue = [...roundParticipants];
+        roundEliminations = [];
+        lastEliminationReasons = [];
+      } else if(survivors.length === 1){
+        gameOver = true;
+        endReason = 'eliminations';
+        lastEliminationReasons = roundEliminations.map(e => e.reason);
+      } else {
+        round += 1;
+        suddenDeath = false;
+        roundParticipants = survivors;
+        roundQueue = [...survivors];
+        lastEliminationReasons = roundEliminations.map(e => e.reason);
+        roundEliminations = [];
+      }
+    }
+  }
+
+  const currentIndex = (!gameOver && roundQueue.length > 0) ? roundQueue[0] : null;
+  const isNewRound = !gameOver && roundQueue.length === roundParticipants.length;
+
+  return {
+    players,
+    usedAnswers,
+    round,
+    suddenDeath,
+    roundQueue,
+    currentIndex,
+    isNewRound,
+    gameOver,
+    endReason,
+    lastEliminationReasons
+  };
+}
+
+function undoLastEntry(history){
+  if(history.length === 0) return [];
+  return history.slice(0, -1);
+}
+
+function editLastEntry(history, updatedEntry){
+  if(history.length === 0) return [];
+  const last = history[history.length - 1];
+  return [...history.slice(0, -1), { ...last, ...updatedEntry }];
+}
+
 // No-op in the browser; a real CommonJS module in Node.
 if(typeof module !== 'undefined'){
   module.exports = {
@@ -75,6 +202,9 @@ if(typeof module !== 'undefined'){
     warningMessage,
     answerCountLabel,
     eliminationReasonMessage,
-    rankPlayers
+    rankPlayers,
+    deriveGameState,
+    undoLastEntry,
+    editLastEntry
   };
 }
