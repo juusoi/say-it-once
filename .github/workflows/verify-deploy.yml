@@ -96,14 +96,42 @@ jobs:
           fi
 
           headers=$(curl -fsS --max-time 10 -D- -o /dev/null -H 'Cache-Control: no-cache' "$base/")
-          if ! grep -qi 'content-security-policy' <<< "$headers"; then
-            echo "::error::CSP header is missing on live /."
+          csp_count=$(grep -ci '^content-security-policy:' <<< "$headers" || true)
+          if [ "$csp_count" -ne 1 ]; then
+            echo "::error::Expected exactly 1 Content-Security-Policy header on live /, found $csp_count."
             exit 1
           fi
           if grep -qi 'unsafe-inline' <<< "$headers"; then
             echo "::error::CSP header on live / should not allow unsafe-inline."
             exit 1
           fi
+          if ! grep -qi '^x-content-type-options:[[:space:]]*nosniff' <<< "$headers"; then
+            echo "::error::X-Content-Type-Options: nosniff header is missing on live /."
+            exit 1
+          fi
+          if ! grep -qi '^referrer-policy:[[:space:]]*no-referrer' <<< "$headers"; then
+            echo "::error::Referrer-Policy: no-referrer header is missing on live /."
+            exit 1
+          fi
+          if grep -qiE '^permissions-policy:.*microphone=\(\)' <<< "$headers"; then
+            echo "::error::Permissions-Policy on live / disables microphone access."
+            exit 1
+          fi
+          case "$base" in
+            https://*)
+              if ! grep -qi '^strict-transport-security:' <<< "$headers"; then
+                echo "::error::Strict-Transport-Security header is missing on live /."
+                exit 1
+              fi
+              ;;
+          esac
+
+          for f in css/styles.css js/*.js; do
+            if ! curl -fsS --max-time 10 -o /dev/null -H 'Cache-Control: no-cache' "$base/$f"; then
+              echo "::error::Live /$f is unreachable."
+              exit 1
+            fi
+          done
 
           version_js=$(curl -fsS --max-time 10 -H 'Cache-Control: no-cache' "$base/js/version.js")
           if ! grep -qF "const APP_VERSION = '${expected_version}';" <<< "$version_js"; then
@@ -117,5 +145,5 @@ jobs:
             echo "- commit: \`$EXPECTED_SHA\`"
             echo "- version: \`$expected_version\`"
             echo "- matched on attempt: \`$matched_attempt/27\`"
-            echo "- checks: \`/build.txt\`, \`/\` (CSP without \`unsafe-inline\`), \`/js/version.js\`"
+            echo "- checks: \`/build.txt\`, \`/\` (single CSP without \`unsafe-inline\`, \`X-Content-Type-Options\`, \`Referrer-Policy\`, HSTS, mic-safe \`Permissions-Policy\`), \`css/styles.css\`, \`js/*.js\`, \`/js/version.js\`"
           } >> "$GITHUB_STEP_SUMMARY"

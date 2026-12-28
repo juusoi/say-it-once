@@ -86,8 +86,11 @@ Follow these sections in order:
 succeeds on a push to `main` (and can be triggered manually via
 `workflow_dispatch`, optionally passing a `sha` to check a rollback). It polls
 `/build.txt` — stamped with `GIT_SHA` at image build time — for up to ~9
-minutes, then checks `/` for `Content-Security-Policy` (without
-`unsafe-inline`) and verifies `/js/version.js` matches `APP_VERSION`.
+minutes, then checks `/` for a single `Content-Security-Policy` header (without
+`unsafe-inline`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`,
+`Strict-Transport-Security` (when served over HTTPS), and no `Permissions-Policy`
+disabling `microphone`. It also checks that `css/styles.css` and every `js/*.js`
+are reachable and that `/js/version.js` matches `APP_VERSION`.
 
 To enable it, add a `DEPLOY_URL` repository secret (e.g.
 `https://game.example.com`) under GitHub *Settings → Secrets and variables →
