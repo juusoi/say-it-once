@@ -35,26 +35,5 @@
         "noImportantStyles": "off"
       }
     }
-  },
-
-  "overrides": [
-    {
-      // Every button uses an inline `onclick=`, so the handlers are referenced
-      // from HTML that Biome does not parse. With this rule on it reports
-      // startGame, resetGame, openAdmin, saveAdmin, toggleListening and the rest
-      // as unused -- and marks them FIXABLE, so `--write` would delete them all
-      // and break every button in the game.
-      //
-      // Converting the handlers to addEventListener would make them genuinely
-      // referenced and let this come back on. That is queued in ROADMAP.md,
-      // where it is already justified by wanting to drop `'unsafe-inline'`
-      // from the CSP.
-      "includes": ["js/game.js"],
-      "linter": {
-        "rules": {
-          "correctness": { "noUnusedVariables": "off" }
-        }
-      }
-    }
-  ]
+  }
 }

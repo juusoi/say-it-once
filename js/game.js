@@ -93,6 +93,25 @@ document.getElementById('pause-answer-input').addEventListener('input', () => {
   }
 });
 
+// Wire all buttons via addEventListener instead of inline onclick= so the
+// CSP can enforce script-src 'self' without 'unsafe-inline'.
+document.getElementById('btn-add-player').addEventListener('click', () => addPlayerInput());
+document.getElementById('btn-open-admin').addEventListener('click', openAdmin);
+document.getElementById('btn-start-game').addEventListener('click', startGame);
+document.getElementById('btn-close-admin').addEventListener('click', closeAdmin);
+document.getElementById('btn-save-admin').addEventListener('click', saveAdmin);
+document.getElementById('pause-btn').addEventListener('click', pauseGame);
+document.getElementById('mic-btn').addEventListener('click', toggleListening);
+document.getElementById('btn-submit-manual').addEventListener('click', submitManual);
+document.getElementById('btn-undo-turn').addEventListener('click', undoTurnFromPause);
+document.getElementById('btn-mark-ok').addEventListener('click', markLastEntryOk);
+document.getElementById('btn-override-ok').addEventListener('click', overrideLastEntryOk);
+document.getElementById('btn-mark-wrong').addEventListener('click', markLastEntryWrong);
+document.getElementById('btn-resume').addEventListener('click', resumeGame);
+document.getElementById('btn-quit').addEventListener('click', quitGame);
+document.getElementById('btn-new-game').addEventListener('click', resetGame);
+document.getElementById('btn-pause-from-winner').addEventListener('click', openPauseFromWinner);
+
 // The version is a single constant in js/version.js, shown in the footer so it
 // is visible on every screen. Kept out of game logic entirely.
 document.getElementById('version-line').textContent = `Versio ${APP_VERSION}`;
@@ -235,7 +254,6 @@ function checkSpeechSupport(){
   if(!SR){
     warn.classList.remove('hidden');
     document.getElementById('mic-btn').disabled = true;
-    document.getElementById('mic-btn').style.opacity = 0.4;
   } else {
     warn.classList.add('hidden');
   }
@@ -339,7 +357,7 @@ function startListening(viaSpace){
   try{
     recognizer.start();
     playTone('mic-on');
-  } catch(e){
+  } catch {
     recognizer = null;
     spaceHolding = false;
     setMicUI(false, "Puheentunnistus ei käynnistynyt — kirjoita vastaus.");
@@ -363,7 +381,7 @@ function finishListening(){
     playTone('mic-off');
   }
   setMicUI(false, "Hetki, tunnistan puhetta…");
-  try{ recognizer.stop(); } catch(e){ /* already stopped */ }
+  try{ recognizer.stop(); } catch { /* already stopped */ }
 }
 
 // Stop an in-flight recognizer without scoring its result. The turn-id guard
@@ -379,7 +397,7 @@ function stopListening(){
   r.onresult = null;
   r.onend = null;
   r.onerror = null;
-  try{ r.abort(); } catch(e){ /* already stopped */ }
+  try{ r.abort(); } catch { /* already stopped */ }
   setMicUI(false, MIC_IDLE_HINT);
 }
 
@@ -899,7 +917,7 @@ function ensureAudio(){
     if(!Ctx) return;
     if(!audioCtx) audioCtx = new Ctx();
     if(audioCtx.state === 'suspended') audioCtx.resume();
-  } catch(e){
+  } catch {
     audioCtx = null;
   }
 }
@@ -931,7 +949,7 @@ function playTone(kind){
       tone(now, 640, 0.06, 0.11);
       tone(now + 0.045, 420, 0.08, 0.11);
     }
-  } catch(e){
+  } catch {
     /* audio is best-effort */
   }
 }

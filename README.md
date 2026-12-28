@@ -94,8 +94,8 @@ which is a no-op in the browser and a CommonJS export in Node.
 **Deliberately plain: classic `<script>` tags, no modules, no bundler.** Three things depend
 on this, so please don't "modernize" it without addressing them first:
 
-1. Buttons use inline `onclick=` attributes, which resolve against the global scope. Moving
-   the JS to `<script type="module">` silently breaks every button.
+1. ES modules (`<script type="module">`) are CORS-blocked on `file://`, so classic scripts
+   are required to keep double-click-to-play working without a local server.
 2. Category data is a `.js` file assigning a `const`, not a `.json` file loaded with `fetch()`,
    because `fetch()` is CORS-blocked on `file://`. Making it real JSON would mean always
    running a local server. The admin screen still shows and accepts real JSON at runtime.

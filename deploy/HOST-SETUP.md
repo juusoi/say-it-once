@@ -168,11 +168,16 @@ With Caddy, add to the existing Caddyfile — do not replace it:
 
 ```caddy
 <host> {
+	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy 127.0.0.1:<port>
 }
 ```
 
 Then `caddy validate --config /etc/caddy/Caddyfile` and reload.
+
+HSTS belongs here on the host reverse proxy (which terminates TLS), not inside
+the plain-HTTP container. Do not add `includeSubDomains` or `preload` unless
+every subdomain is guaranteed to serve HTTPS.
 
 **Check the existing config for global or site-wide `header` directives first.**
 If the container sets its own security headers and the host sets them too, you

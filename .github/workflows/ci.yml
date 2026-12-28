@@ -100,6 +100,9 @@ jobs:
           if ! grep -qi 'content-security-policy' <<< "$headers"; then
             echo "CSP header is missing"; exit 1
           fi
+          if grep -qi 'unsafe-inline' <<< "$headers"; then
+            echo "CSP should not allow unsafe-inline"; exit 1
+          fi
           # Written as an if rather than `grep && { exit 1; }`: under bash -e a
           # grep that finds nothing returns 1 and would fail the step on the
           # success path, which is exactly the case this check is here for.

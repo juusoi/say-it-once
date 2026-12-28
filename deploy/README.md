@@ -229,11 +229,16 @@ Do not replace the host Caddyfile — add to it:
 
 ```caddy
 game.example.com {
+	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy 127.0.0.1:8080
 }
 ```
 
 Then `caddy validate --config /etc/caddy/Caddyfile` and reload.
+
+HSTS belongs here on the host Caddy (which terminates TLS), not inside the
+plain-HTTP container. Do not add `includeSubDomains` or `preload` unless every
+subdomain is guaranteed to serve HTTPS.
 
 **Check the existing config for global or site-wide `header` directives
 first.** The container sets its own CSP, `X-Content-Type-Options` and

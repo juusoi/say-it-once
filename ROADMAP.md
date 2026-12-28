@@ -166,13 +166,10 @@ in `js/rules.js`.
 
 Not urgent, mostly not user-visible, listed so it isn't rediscovered from scratch:
 
-- **Convert the inline `onclick=` attributes to `addEventListener`.** This one now has a
-  concrete payoff rather than being taste: the deployed CSP needs
-  `script-src 'unsafe-inline'` for those inline attributes, which makes it close to useless
-  against XSS. Converting them lets it drop to `script-src 'self'`. It does **not** require
-  modules and so does not threaten the `file://` workflow — constraint 1 in the README is
-  about `type="module"`, not about `addEventListener`. Low stakes either way (no backend, no
-  auth, no cookies, nothing cross-user), which is why it's here and not above.
+- ~~Convert the inline `onclick=` attributes to `addEventListener`.~~ **Done:** buttons are
+  wired with `addEventListener` and inline `style=` attributes were moved to classes, so
+  `deploy/Caddyfile` drops `'unsafe-inline'` from both `script-src` and `style-src` and
+  `noUnusedVariables` is back on in `biome.jsonc`.
 - `showScreen(id)` switches screens but does not move keyboard focus; it is the natural home for
   that.
 - ~~Nothing stops two players having the same name.~~ **Done:** `validatePlayerNames()` in
