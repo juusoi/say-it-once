@@ -6,9 +6,9 @@
     "includes": ["js/**/*.js", "test/**/*.js", "css/**/*.css", "*.jsonc"]
   },
 
-  // Lint only. Enforcing a formatter would rewrite ~1300 lines across ~600
-  // lines of source -- including expanding css/styles.css from its dense
-  // one-rule-per-line style to four times the length -- for no defect caught.
+  // Lint only. Enforcing a formatter would rewrite most of the codebase --
+  // including expanding css/styles.css from its dense one-rule-per-line style
+  // to several times its length -- for no defect caught.
   "formatter": { "enabled": false },
   "assist": { "enabled": false },
 

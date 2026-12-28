@@ -6,8 +6,8 @@
 // read MAJOR as "changes how the game plays", MINOR as "adds something", and
 // PATCH as "fixes something without changing how it plays":
 //
-//   MAJOR  a rules change, or anything that makes an old save/understand of
-//          the game wrong (e.g. two yellow cards -> warning/red-card system)
+//   MAJOR  a rules change, or anything that invalidates how an existing player
+//          understands the game (e.g. two yellow cards -> warning/red-card system)
 //   MINOR  a new feature that existing play is unaffected by (e.g. the timer)
 //   PATCH  a bug fix or copy/style tweak with no behavioural change
 //
@@ -16,7 +16,7 @@
 //
 // Bump it here by hand as part of the change; there is no release pipeline
 // rewriting it. See README.md, "Versioning".
-const APP_VERSION = '0.2.1';
+const APP_VERSION = '0.2.2';
 
 // No-op in the browser; a real CommonJS module in Node.
 if(typeof module !== 'undefined') module.exports = { APP_VERSION };

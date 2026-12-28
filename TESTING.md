@@ -14,7 +14,7 @@ node --test test/*.test.js
 
 Note the glob. `node --test test/` **fails** — Node resolves the directory as a module.
 
-- `test/matching.test.js` — `normalize`, `levenshtein`, `stemOf`, `matchAnswer` and
+- `test/matching.test.js` — `normalize`, `hasLetters`, `levenshtein`, `stemOf`, `matchAnswer` and
   `validateCategories` (every mistake in hand-written category JSON that would card a player
   unfairly). The
   load-bearing case is the sweep over all 72 cities in the form a Finnish speaker actually
@@ -40,10 +40,10 @@ no lockfile and no `node_modules`:
 npx --yes @biomejs/biome@2.5.13 ci --error-on-warnings .
 ```
 
-**Lint only, no formatter.** Enforcing Biome's formatter would rewrite about 1300 lines across
-600 lines of source and expand `css/styles.css` to four times its length, for no defect
-caught. `biome.jsonc` says why, and says why three rules are disabled — read it before turning
-any of them back on, because two of the three protect behaviour the smoke test below checks.
+**Lint only, no formatter.** Enforcing Biome's formatter would rewrite most of the codebase and
+expand `css/styles.css` to several times its length, for no defect caught. `biome.jsonc` says
+why, and says why three rules are disabled — read it before turning any of them back on, because
+two of the three protect behaviour the smoke test below checks.
 
 One trap worth knowing: **never run `biome lint --write` on `js/game.js`.** Every button uses
 an inline `onclick=`, which Biome does not parse, so it reports `startGame`, `resetGame`,
@@ -106,7 +106,7 @@ existing is what makes turn advance and elimination observable.
   before starting a game — not only after.
 - *"+ Lisää pelaaja"* adds a row; the `✕` removes the row it belongs to, not a different one.
 - Starting with fewer than two named players is refused with a message above *Aloita peli*.
-- The footer shows *Versio 0.2.1* (the `APP_VERSION` in `js/version.js`), and it stays visible on
+- The footer shows *Versio 0.2.2* (the `APP_VERSION` in `js/version.js`), and it stays visible on
   every screen — setup, game and winner.
 
 ### 2. The three answer paths — the core of the game
@@ -175,7 +175,8 @@ the word in it must be **gone**.
   category list), and *Merkitse vääräksi*. Confirm warnings, cards, `usedAnswers`, and turn
   order recompute accurately.
 - **Quit:** *Lopeta peli* in the pause panel asks for confirmation. Cancelling stays paused;
-  accepting returns to setup with the player names still filled in.
+  accepting returns to setup with the player names still filled in. It is hidden when the pause
+  panel is opened from the results screen, and reappears if turns are rewound to reopen the game.
 
 ### 5. Sound and light
 

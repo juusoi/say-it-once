@@ -167,7 +167,7 @@ function startGame(){
 // Leaving mid-game throws the turn history away, so ask first. Player names
 // stay filled in on the setup screen.
 function quitGame(){
-  if(phase !== 'paused') return;
+  if(phase !== 'paused' || !gameState || gameState.gameOver) return;
   if(confirm('Lopetetaanko peli? Tätä peliä ei voi enää jatkaa.')) resetGame();
 }
 
@@ -538,9 +538,7 @@ function finishGame(){
       ? `🏆 ${active[0].name} voitti! Kaikki vastaukset sanottu.`
       : `🏆 Kaikki vastaukset sanottu!`;
   } else {
-    winnerText.textContent = active.length === 1
-      ? `🏆 ${active[0].name} voitti!`
-      : `Peli päättyi tasapeliin.`;
+    winnerText.textContent = `🏆 ${active[0].name} voitti!`;
   }
 
   // When the match ends on a red card (e.g. only 2 players left), the game
@@ -790,6 +788,7 @@ function renderPausePanel(messageText){
     summaryEl.textContent = `Seuraavaksi vuorossa: ${nextName}`;
   }
   document.getElementById('btn-resume').textContent = gameState.gameOver ? 'Näytä tulokset' : 'Jatka peliä';
+  document.getElementById('btn-quit').classList.toggle('hidden', gameState.gameOver);
 
   const last = history.length > 0 ? history[history.length - 1] : null;
   const detailsEl = document.getElementById('pause-entry-details');
@@ -894,7 +893,7 @@ function markLastEntryOk(){
   }
 
   const norm = normalize(candidate);
-  if(!norm){
+  if(!hasLetters(norm)){
     pendingOverrideText = null;
     renderPausePanel('Vastauksessa pitää olla kirjaimia.');
     return;
@@ -913,7 +912,7 @@ function overrideLastEntryOk(){
   if(phase !== 'paused' || history.length === 0 || !pendingOverrideText) return;
   const norm = normalize(pendingOverrideText);
   const prevUsed = deriveGameState(playerNames, history.slice(0, -1), currentAnswers().length).usedAnswers;
-  if(!norm || prevUsed.has(norm)){
+  if(!hasLetters(norm) || prevUsed.has(norm)){
     pendingOverrideText = null;
     renderPausePanel('Vastausta ei voi hyväksyä (tyhjä tai jo sanottu).');
     return;
