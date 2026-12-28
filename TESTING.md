@@ -18,8 +18,9 @@ Note the glob. `node --test test/` **fails** — Node resolves the directory as 
   load-bearing case is the sweep over all 72 cities in the form a Finnish speaker actually
   says, guarded by a second test that the corpus still matches the city list, so adding a city
   can't silently skip the sweep.
-- `test/rules.test.js` — the warning-to-card decision and its Finnish wording: `cardForWarnings`
-  (warning 2 is the red card), `warningCountLabel` (singular only at 1) and `warningMessage`.
+- `test/rules.test.js` — the warning-to-card decision, Finnish labels and end-of-round
+  ranking: `cardForWarnings` (warning 2 is the red card), `warningCountLabel` (singular only
+  at 1), `warningMessage`, `answerCountLabel`, `eliminationReasonMessage` and `rankPlayers`.
 - `test/version.test.js` — the app version is a `MAJOR.MINOR.PATCH` string with no leading
   zeroes, matching the format the footer shows and README.md documents.
 - `test/categories.test.js` — structural validation of the shipped data: unique lowercase
@@ -42,7 +43,7 @@ any of them back on, because two of the three protect behaviour the smoke test b
 
 One trap worth knowing: **never run `biome lint --write` on `js/game.js`.** Every button uses
 an inline `onclick=`, which Biome does not parse, so it reports `startGame`, `resetGame`,
-`openAdmin`, `saveAdmin` and `startListening` as unused — and marks them fixable. `--write`
+`openAdmin`, `saveAdmin` and `toggleListening` as unused — and marks them fixable. `--write`
 would delete all five and break every button. The rule is disabled for that one file.
 
 `actionlint` lints the workflow files and shellchecks their embedded `run:` scripts. It has
@@ -101,7 +102,7 @@ existing is what makes turn advance and elimination observable.
   before starting a game — not only after.
 - *"+ Lisää pelaaja"* adds a row; the `✕` removes the row it belongs to, not a different one.
 - Starting with fewer than two named players is refused.
-- The footer shows *Versio 0.1.0* (the `APP_VERSION` in `js/version.js`), and it stays visible on
+- The footer shows *Versio 0.1.1* (the `APP_VERSION` in `js/version.js`), and it stays visible on
   every screen — setup, game and winner.
 
 ### 2. The three answer paths — the core of the game
@@ -134,6 +135,10 @@ regression is back.
 - Turn order skips eliminated players.
 - Last player standing triggers the winner screen **and stops the timer**; *Uusi peli* returns
   to setup with no stale feedback message left over.
+- In a 2-player game, the winner screen states the decisive red-card reason (e.g.
+  `Mikko: Aika loppui! 🟥 Punainen kortti — pois pelistä.`) just as >2-player rounds do.
+- The winner screen lists the category results in finishing order (winner first, then
+  eliminated players in reverse elimination order) with each player's accepted answers.
 
 ### 4. Turn timer
 
@@ -158,6 +163,8 @@ user gesture.
 - Yellow warning (invalid, duplicate **or** timeout) → yellow dot, label *Keltainen kortti*,
   short warning tone.
 - Red card → red dot, label *Punainen kortti — pois pelistä*, distinct lower descending tone.
+- Mic on / off → short ascending chirp when listening starts, short descending chirp when
+  listening ends without an answer tone.
 - With audio unavailable (e.g. block it via devtools), the light still shows and nothing throws.
 
 ### 6. Speech
@@ -165,9 +172,12 @@ user gesture.
 Can't be automated — it needs a real microphone, a real voice, and Google's recognition
 service. Test it by hand, in Chrome, with the actual Finnish words people will say:
 
-- Press the mic, say a city, confirm it's accepted.
-- **Press the mic twice quickly.** Nothing should throw; the button must not stick in its
-  pulsing listening state. (Previously an uncaught `InvalidStateError`.)
+- Press the mic: the button switches clearly from *Mikrofoni pois* to pulsing
+  *Mikrofoni päällä*. Say a city, confirm it's accepted.
+- **Press the mic again while listening** to toggle it off; nothing should throw and the button
+  returns to *Mikrofoni pois*.
+- **Hold Spacebar** on the game screen to activate the mic, speak, and release Spacebar to
+  finalize recognition. Verify Spacebar still types normal spaces inside `#manual-input`.
 - **Deny microphone permission** and press the mic. You should get *"Mikrofoni on estetty…"* —
   a specific reason that **persists**, not the generic "I didn't hear you" that used to be
   overwritten by the hint reset a moment later.

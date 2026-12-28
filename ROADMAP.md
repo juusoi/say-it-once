@@ -138,19 +138,10 @@ Small gameplay and UX extensions that were deliberately kept out of the initial 
 
 Not urgent, mostly not user-visible, listed so it isn't rediscovered from scratch:
 
-- **Stop an active speech recognizer when a turn advances via manual input.** `stopListening()`
-  is called in `handleTimeout()` and `checkGameOver()`, but not in `startTurn()` or
-  `submitManual()`. If Player A presses the mic (`Kuuntelen…`) and then submits a typed answer
-  before the recognizer finishes, `turnId` advances for Player B while `recognizer` stays live:
-  `#mic-btn` remains stuck pulsing on Player B's turn, `if (recognizer) return;` in
-  `startListening()` ignores Player B's mic press, and any speech captured by the leftover
-  recognizer is dropped by `startedTurn !== turnId`. Calling `stopListening()` inside
-  `startTurn()` fixes all three paths in one place.
-- **Clear `#manual-input` on turn transitions and reset the signal in `startGame()`.**
+- **Clear `#manual-input` on turn transitions.**
   `submitManual()` clears the text field, but if the 30-second timer expires while a player is
   mid-typing, their half-typed text stays in `#manual-input` for the next player (and across
-  `resetGame()`). Likewise, `startGame()` calls `clearFeedback()` but relies on `resetGame()`
-  having called `showSignal('idle')`.
+  `resetGame()`).
 - **Skip redundant DOM writes in the timer loop.** `startTimer()` runs a 250 ms `setInterval`
   and assigns `#timer.textContent` on every tick, mutating the DOM four times per second even
   when `remaining` has not changed. Also, `handleTimeout()` increments `turnId` once before

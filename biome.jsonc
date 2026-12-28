@@ -41,7 +41,7 @@
     {
       // Every button uses an inline `onclick=`, so the handlers are referenced
       // from HTML that Biome does not parse. With this rule on it reports
-      // startGame, resetGame, openAdmin, saveAdmin and startListening as
+      // startGame, resetGame, openAdmin, saveAdmin and toggleListening as
       // unused -- and marks them FIXABLE, so `--write` would delete all five
       // and break every button in the game.
       //
