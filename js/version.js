@@ -16,7 +16,7 @@
 //
 // Bump it here by hand as part of the change; there is no release pipeline
 // rewriting it. See README.md, "Versioning".
-const APP_VERSION = '0.1.1';
+const APP_VERSION = '0.2.0';
 
 // No-op in the browser; a real CommonJS module in Node.
 if(typeof module !== 'undefined') module.exports = { APP_VERSION };

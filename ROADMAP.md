@@ -129,10 +129,10 @@ Small gameplay and UX extensions that were deliberately kept out of the initial 
   currently no way to silence them in a quiet setting without muting the device — which also
   affects speech feedback on some mobile browsers. A single toggle on the game screen (keeping
   the labelled light active either way) covers it.
-- **Configurable or optional turn timer.** `TURN_SECONDS` is a constant (`30`) in `js/game.js`.
-  A selector on the setup screen (e.g. *15 s*, *30 s*, *60 s*, *Ei aikarajaa*) would let a group
+- **Configurable or optional turn timer.** `TURN_SECONDS` is a constant (`20`) in `js/game.js`.
+  A selector on the setup screen (e.g. *15 s*, *20 s*, *30 s*, *Ei aikarajaa*) would let a group
   dial the pressure up for a fast round or turn the clock off for casual play.
-- **Last-seconds countdown urgency.** The timer renders in the same `--ice` colour from `30 s`
+- **Last-seconds countdown urgency.** The timer renders in the same `--ice` colour from `20 s`
   down to `0 s`. Shifting the timer style (and optionally playing a soft tick) in the final
   5 seconds lets players feel the deadline without staring at the digits.
 
@@ -159,30 +159,17 @@ in `js/rules.js`.
 
 Not urgent, mostly not user-visible, listed so it isn't rediscovered from scratch:
 
-- **Clear `#manual-input` on turn transitions.**
-  `submitManual()` clears the text field, but if the 30-second timer expires while a player is
-  mid-typing, their half-typed text stays in `#manual-input` for the next player (and across
-  `resetGame()`).
-- **Skip redundant DOM writes in the timer loop.** `startTimer()` runs a 250 ms `setInterval`
-  and assigns `#timer.textContent` on every tick, mutating the DOM four times per second even
-  when `remaining` has not changed. Also, `handleTimeout()` increments `turnId` once before
-  `issueWarning()` → `nextTurn()` → `startTimer()` increments it a second time.
 - **Convert the inline `onclick=` attributes to `addEventListener`.** This one now has a
   concrete payoff rather than being taste: the deployed CSP needs
-  `script-src 'unsafe-inline'` for those 9 attributes, which makes it close to useless
+  `script-src 'unsafe-inline'` for those inline attributes, which makes it close to useless
   against XSS. Converting them lets it drop to `script-src 'self'`. It does **not** require
   modules and so does not threaten the `file://` workflow — constraint 1 in the README is
   about `type="module"`, not about `addEventListener`. Low stakes either way (no backend, no
   auth, no cookies, nothing cross-user), which is why it's here and not above.
 - **Add a favicon.** Every page load logs a 404 for `/favicon.ico`, which is noise in a
   console that TESTING.md asks you to check is clean. Two minutes.
-- `checkGameOver()` is called from both `issueWarning()` and `nextTurn()`. (The earlier note
-  here about `giveYellowCard()` reading a DOM class was resolved by PR #10's `gameOver` state
-  flag.)
-- `resetGame()` leaves `players`, `usedAnswers` and the stale name inputs in place, relying on
-  `startGame()` to reinitialise everything.
-- Screen switching is hand-rolled in five places; one `showScreen(id)` would replace all of them
-  and would be the natural home for moving focus when a screen changes.
+- Screen switching is hand-rolled in several places; one `showScreen(id)` would replace all of
+  them and would be the natural home for moving focus when a screen changes.
 - Nothing stops two players having the same name. It works — elimination is index-based — but
   the scoreboard is confusing.
 - Admin validation doesn't check that `forms` entries are strings, doesn't reject empty

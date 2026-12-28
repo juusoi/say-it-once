@@ -311,3 +311,28 @@ test('editLastEntry flips ok to invalid (frees answer and applies warning/card)'
   assert.equal(after.players[0].warnings, 1);
   assert.equal(after.currentIndex, 1);
 });
+
+test('undoLastEntry and editLastEntry handle empty history safely', () => {
+  assert.deepEqual(undoLastEntry([]), []);
+  assert.deepEqual(editLastEntry([], { outcome: 'ok' }), []);
+});
+
+test('multi-step undo from a finished game reopens the game and reinstates eliminated player', () => {
+  const history = [
+    { round: 1, playerIndex: 0, outcome: 'timeout', raw: null, canonical: null, reasonPrefix: 'Aika loppui!' },
+    { round: 1, playerIndex: 1, outcome: 'ok', raw: 'helsinki', canonical: 'helsinki', reasonPrefix: null },
+    { round: 2, playerIndex: 0, outcome: 'timeout', raw: null, canonical: null, reasonPrefix: 'Aika loppui!' },
+    { round: 2, playerIndex: 1, outcome: 'ok', raw: 'turku', canonical: 'turku', reasonPrefix: null }
+  ];
+  const finished = deriveGameState(['Anna', 'Mikko'], history, 10);
+  assert.equal(finished.gameOver, true);
+
+  // Undo Mikko's final turn, then Anna's red-card turn.
+  const reopened = deriveGameState(['Anna', 'Mikko'], undoLastEntry(undoLastEntry(history)), 10);
+  assert.equal(reopened.gameOver, false);
+  assert.equal(reopened.round, 2);
+  assert.equal(reopened.currentIndex, 0);
+  assert.equal(reopened.players[0].eliminated, false);
+  assert.equal(reopened.players[0].warnings, 1);
+  assert.equal(reopened.usedAnswers.has('turku'), false);
+});
