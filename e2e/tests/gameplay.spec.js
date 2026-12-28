@@ -25,7 +25,7 @@ test('loads directly over file:// with category tiles and version footer', async
   await expect(tiles.nth(0)).toHaveAttribute('aria-checked', 'true');
   await expect(tiles.nth(1)).toContainText('Pohjoismaat');
   await expect(tiles.nth(1)).toContainText('5 vastausta');
-  await expect(page.locator('#version-line')).toHaveText('Versio 0.3.0');
+  await expect(page.locator('#version-line')).toHaveText('Versio 0.3.2');
   expect(getErrors()).toEqual([]);
 });
 
@@ -69,22 +69,26 @@ test('accepts canonical, listed form, and stem-matched inflections and rejects i
   // Use three players and spread rejections so every bad answer stays a yellow card.
   await startGame(page, ['Anna', 'Mikko', 'Liisa'], { categoryName: 'Suomen kaupungit' });
 
+  await expect(page.locator('#used-words-counter')).toHaveText('0 sanaa sanottu');
+
   const cases = [
-    ['helsinki', 'Oikein', 'Helsinki hyväksytty.'],
-    ['helsingissä', 'Keltainen kortti', 'Helsinki on jo sanottu! Keltainen kortti.'],
-    ['porvoossa', 'Oikein', 'Porvoo hyväksytty.'],
-    ['mäntässä', 'Oikein', 'Mänttä hyväksytty.'],
-    ['turku', 'Oikein', 'Turku hyväksytty.'],
-    ['salaatti', 'Keltainen kortti', '"salaatti" ei ole tämän kategorian listalla. Keltainen kortti.'],
-    ['poro', 'Keltainen kortti', '"poro" ei ole tämän kategorian listalla. Keltainen kortti.']
+    ['helsinki', 'Oikein', 'Helsinki hyväksytty.', 'verdict-ok', '1 sana sanottu'],
+    ['helsingissä', 'Keltainen kortti', 'Helsinki on jo sanottu! Keltainen kortti.', 'verdict-warn', '1 sana sanottu'],
+    ['porvoossa', 'Oikein', 'Porvoo hyväksytty.', 'verdict-ok', '2 sanaa sanottu'],
+    ['mäntässä', 'Oikein', 'Mänttä hyväksytty.', 'verdict-ok', '3 sanaa sanottu'],
+    ['turku', 'Oikein', 'Turku hyväksytty.', 'verdict-ok', '4 sanaa sanottu'],
+    ['salaatti', 'Keltainen kortti', '"salaatti" ei ole tämän kategorian listalla. Keltainen kortti.', 'verdict-warn', '4 sanaa sanottu'],
+    ['poro', 'Keltainen kortti', '"poro" ei ole tämän kategorian listalla. Keltainen kortti.', 'verdict-warn', '4 sanaa sanottu']
   ];
 
-  for(const [word, signalLabel, feedback] of cases){
+  for(const [word, signalLabel, feedback, verdictClass, expectedCounter] of cases){
     await advanceHandoff(page);
     await submitTypedAnswer(page, word);
     await expect(page.locator('#transition-stage')).toBeVisible();
     await expect(page.locator('#signal-label')).toHaveText(signalLabel);
     await expect(page.locator('#feedback')).toHaveText(feedback);
+    await expect(page.locator('#last-turn')).toHaveClass(new RegExp('\\b' + verdictClass + '\\b'));
+    await expect(page.locator('#used-words-counter')).toHaveText(expectedCounter);
   }
 
   expect(getErrors()).toEqual([]);
@@ -108,6 +112,7 @@ test('completes the full round after a red card and skips eliminated players in 
   // Round 2: Anna gets red card, but Mikko and Liisa must still finish round 2
   await advanceHandoff(page);
   await submitTypedAnswer(page, 'väärä2');
+  await expect(page.locator('#last-turn')).toHaveClass(/\bverdict-red\b/);
   await expect(scoreboardRow(page, 'Anna')).toContainText('Punainen kortti');
   await expect(scoreboardRow(page, 'Anna')).not.toContainText('Pois pelistä');
   await expect(page.locator('#feedback')).not.toContainText('pois pelistä');
@@ -182,6 +187,7 @@ test('shows ranked results and decisive red-card reason, and resets cleanly on r
   await submitTypedAnswer(page, 'väärä2');
 
   await expect(page.locator('#winner-screen')).toBeVisible();
+  await expect(page.locator('#winner-screen canvas#winner-celebration')).toHaveCount(1);
   await expect(page.locator('#winner-text')).toHaveText('Anna voitti!');
   await expect(page.locator('#winner-reason')).toHaveText('Mikko: "väärä2" ei ole tämän kategorian listalla. Punainen kortti — pois pelistä.');
 
@@ -197,6 +203,8 @@ test('shows ranked results and decisive red-card reason, and resets cleanly on r
   await expect(page.locator('#setup-screen')).toBeVisible();
   await startGame(page, ['Anna', 'Mikko'], { categoryName: 'Suomen kaupungit' });
   await expect(page.locator('#last-turn')).toBeHidden();
+  await expect(page.locator('#last-turn')).not.toHaveClass(/\bverdict-(ok|warn|red)\b/);
+  await expect(page.locator('#used-words-counter')).toHaveText('0 sanaa sanottu');
   expect(getErrors()).toEqual([]);
 });
 

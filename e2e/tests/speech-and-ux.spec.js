@@ -57,6 +57,7 @@ test('toggles mic, picks best speech alternative, and preserves speech error unt
   await submitTypedAnswer(page, 'turku');
   await advanceHandoff(page);
   await expect(page.locator('#mic-hint')).toHaveText('Paina nappia tai pidä välilyöntiä pohjassa puhuessasi');
+  await expect(page.locator('#mic-hint kbd.keycap')).toHaveText('välilyöntiä');
   expect(getErrors()).toEqual([]);
 });
 
@@ -88,16 +89,23 @@ test('supports Spacebar push-to-talk, pre-hold, typing guard, and rapid re-press
   await page.keyboard.down('Space');
   await expect(page.locator('#mic-btn')).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.up('Space');
+  await expect(page.locator('#mic-btn')).toHaveClass(/\bprocessing\b/);
+  await expect(page.locator('#mic-btn')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#mic-state')).toHaveText('Tunnistetaan…');
   await expect(page.locator('#mic-hint')).toHaveText('Hetki, tunnistan puhetta…');
   await page.keyboard.down('Space');
   await expect(page.locator('#mic-hint')).toHaveText('Hetki, mikrofoni avautuu uudelleen…');
   await page.evaluate(() => window.__mockSpeech.flushStop());
 
   await expect(page.locator('#mic-btn')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#mic-btn')).not.toHaveClass(/\bprocessing\b/);
   const countAfter = await page.evaluate(() => window.__mockSpeech.instances.length);
   expect(countAfter).toBe(countBefore + 2);
   await page.keyboard.up('Space');
+  await expect(page.locator('#mic-btn')).toHaveClass(/\bprocessing\b/);
   await page.evaluate(() => window.__mockSpeech.flushStop());
+  await expect(page.locator('#mic-btn')).not.toHaveClass(/\bprocessing\b/);
+  await expect(page.locator('#mic-state')).toHaveText('Mikrofoni pois');
   expect(getErrors()).toEqual([]);
 });
 
@@ -178,5 +186,95 @@ test('handles Enter flow on setup player rows and focuses game-screen instead of
   await expect(page.locator('#transition-stage')).toBeVisible();
   const focusedId = await page.evaluate(() => document.activeElement?.id);
   expect(focusedId).toBe('game-screen');
+  expect(getErrors()).toEqual([]);
+});
+
+test('unlocks Web Audio on game start, plays studio cues, and silences all tones when muted', async ({ page }) => {
+  const getErrors = trackPageErrors(page);
+  await page.addInitScript(() => {
+    const audioLog = { created: 0, oscCount: 0 };
+    class FakeAudioParam{
+      setValueAtTime(){ return this; }
+      linearRampToValueAtTime(){ return this; }
+      exponentialRampToValueAtTime(){ return this; }
+    }
+    class FakeNode{
+      connect(dest){ return dest; }
+    }
+    class FakeOscillator extends FakeNode{
+      constructor(){
+        super();
+        this.type = 'sine';
+        this.frequency = new FakeAudioParam();
+      }
+      start(){ audioLog.oscCount += 1; }
+      stop(){}
+    }
+    class FakeGain extends FakeNode{
+      constructor(){
+        super();
+        this.gain = new FakeAudioParam();
+      }
+    }
+    class FakeFilter extends FakeNode{
+      constructor(){
+        super();
+        this.type = 'lowpass';
+        this.frequency = new FakeAudioParam();
+        this.Q = new FakeAudioParam();
+      }
+    }
+    class FakeAudioContext{
+      constructor(){
+        audioLog.created += 1;
+        this.state = 'running';
+        this.currentTime = 0;
+        this.destination = new FakeNode();
+      }
+      resume(){ this.state = 'running'; return Promise.resolve(); }
+      createOscillator(){ return new FakeOscillator(); }
+      createGain(){ return new FakeGain(); }
+      createBiquadFilter(){ return new FakeFilter(); }
+    }
+    window.__audioLog = audioLog;
+    window.AudioContext = FakeAudioContext;
+    window.webkitAudioContext = FakeAudioContext;
+  });
+
+  await gotoApp(page);
+  await startGame(page, ['Anna', 'Mikko'], { categoryName: 'Suomen kaupungit' });
+
+  const afterStart = await page.evaluate(() => ({ ...window.__audioLog }));
+  expect(afterStart.created).toBeGreaterThanOrEqual(1);
+
+  // Handoff 3-2-1 ticks + turn-open cue
+  await advanceHandoff(page);
+  const afterHandoff = await page.evaluate(() => ({ ...window.__audioLog }));
+  expect(afterHandoff.oscCount).toBeGreaterThan(afterStart.oscCount);
+
+  // Enter urgent last 5 seconds -> urgent tick
+  await page.clock.runFor(16000);
+  const afterUrgent = await page.evaluate(() => ({ ...window.__audioLog }));
+  expect(afterUrgent.oscCount).toBeGreaterThan(afterHandoff.oscCount);
+
+  // Accepted answer -> ok chime
+  await submitTypedAnswer(page, 'helsinki');
+  const afterOk = await page.evaluate(() => ({ ...window.__audioLog }));
+  expect(afterOk.oscCount).toBeGreaterThan(afterUrgent.oscCount);
+
+  // Mute and verify zero additional oscillators fire across handoff, invalid answers, and finish
+  await page.locator('#mute-btn').click();
+  const afterMute = await page.evaluate(() => ({ ...window.__audioLog }));
+
+  await advanceHandoff(page);
+  await submitTypedAnswer(page, 'väärä1');
+  await advanceHandoff(page);
+  await submitTypedAnswer(page, 'turku');
+  await advanceHandoff(page);
+  await submitTypedAnswer(page, 'väärä2');
+  await expect(page.locator('#winner-screen')).toBeVisible();
+
+  const afterMutedGame = await page.evaluate(() => ({ ...window.__audioLog }));
+  expect(afterMutedGame.oscCount).toBe(afterMute.oscCount);
   expect(getErrors()).toEqual([]);
 });

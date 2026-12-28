@@ -67,7 +67,10 @@
   <div id="game-screen" class="hidden" tabindex="-1">
     <div class="game-header">
       <div class="game-header-info">
-        <div class="round-indicator" id="round-indicator">Kierros 1</div>
+        <div class="game-header-meta">
+          <div class="round-indicator" id="round-indicator">Kierros 1</div>
+          <div class="words-counter" id="used-words-counter">0 sanaa sanottu</div>
+        </div>
         <div class="category-name" id="category-name"></div>
       </div>
       <div class="game-controls">
@@ -164,7 +167,7 @@
             </svg>
             <span class="mic-state" id="mic-state">Mikrofoni pois</span>
           </button>
-          <div class="hint" id="mic-hint" aria-live="polite">Paina nappia tai pidä välilyöntiä pohjassa puhuessasi</div>
+          <div class="hint" id="mic-hint" aria-live="polite">Paina nappia tai pidä <kbd class="keycap">välilyöntiä</kbd> pohjassa puhuessasi</div>
           <div class="manual-row">
             <input type="text" id="manual-input" placeholder="…tai kirjoita vastaus" autocomplete="off" aria-label="Kirjoita vastaus">
             <button id="btn-submit-manual" class="btn-ghost" type="button">Vastaa</button>
@@ -193,6 +196,13 @@
           <p class="limitation" id="pause-rewind-note"></p>
           <button id="btn-resume" class="btn-primary btn-block" type="button">Jatka peliä</button>
           <button id="btn-quit" class="btn-quiet btn-block" type="button">Lopeta peli</button>
+          <div id="quit-confirm" class="quit-confirm hidden" role="alertdialog" aria-labelledby="quit-confirm-text">
+            <p class="quit-confirm-text" id="quit-confirm-text">Lopetetaanko peli? Tätä peliä ei voi enää jatkaa.</p>
+            <div class="quit-confirm-actions">
+              <button id="btn-confirm-quit" class="btn-danger" type="button">Vahvista lopetus</button>
+              <button id="btn-cancel-quit" class="btn-ghost" type="button">Peruuta</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -204,6 +214,7 @@
   </div>
 
   <div id="winner-screen" class="panel hidden" tabindex="-1">
+    <canvas id="winner-celebration" class="winner-celebration" aria-hidden="true"></canvas>
     <div class="winner-emblem" aria-hidden="true">
       <svg viewBox="0 0 64 64">
         <path d="M20 12h24v15c0 7.7-5.4 14-12 14s-12-6.3-12-14V12z" fill="#f7c948" stroke="#030616" stroke-width="2.5" stroke-linejoin="round"/>
@@ -217,6 +228,87 @@
     <div class="winner-reason hidden" id="winner-reason" role="status"></div>
     <div class="results-heading" id="results-heading"></div>
     <div class="results-list" id="results-list"></div>
+    <section id="swear-jar" class="swear-jar hidden" aria-labelledby="swear-jar-heading">
+      <div class="swear-jar-bowl" aria-hidden="true">
+        <svg class="swear-jar-svg" viewBox="0 0 180 124">
+          <path d="M24 44 C24 94, 48 112, 90 112 C132 112, 156 94, 156 44 Z" fill="#050a24" stroke="#b88612" stroke-width="2.5"/>
+          <ellipse cx="90" cy="44" rx="66" ry="12" fill="#081448" stroke="#f7c948" stroke-width="2.5"/>
+          <g class="jar-coins">
+            <g class="jar-coin">
+              <circle cx="50" cy="90" r="12" fill="#f7c948" stroke="#b88612" stroke-width="2"/>
+              <circle cx="50" cy="90" r="8.2" fill="#ffe380" stroke="#b88612" stroke-width="1"/>
+              <path d="M44.5 85.5a8 8 0 0 1 6-2.5" fill="none" stroke="#fff4cc" stroke-width="1.6" stroke-linecap="round"/>
+            </g>
+            <g class="jar-coin">
+              <circle cx="70" cy="90" r="12" fill="#f7c948" stroke="#b88612" stroke-width="2"/>
+              <circle cx="70" cy="90" r="8.2" fill="#ffe380" stroke="#b88612" stroke-width="1"/>
+              <path d="M64.5 85.5a8 8 0 0 1 6-2.5" fill="none" stroke="#fff4cc" stroke-width="1.6" stroke-linecap="round"/>
+            </g>
+            <g class="jar-coin">
+              <circle cx="90" cy="90" r="12" fill="#f7c948" stroke="#b88612" stroke-width="2"/>
+              <circle cx="90" cy="90" r="8.2" fill="#ffe380" stroke="#b88612" stroke-width="1"/>
+              <path d="M84.5 85.5a8 8 0 0 1 6-2.5" fill="none" stroke="#fff4cc" stroke-width="1.6" stroke-linecap="round"/>
+            </g>
+            <g class="jar-coin">
+              <circle cx="110" cy="90" r="12" fill="#f7c948" stroke="#b88612" stroke-width="2"/>
+              <circle cx="110" cy="90" r="8.2" fill="#ffe380" stroke="#b88612" stroke-width="1"/>
+              <path d="M104.5 85.5a8 8 0 0 1 6-2.5" fill="none" stroke="#fff4cc" stroke-width="1.6" stroke-linecap="round"/>
+            </g>
+            <g class="jar-coin">
+              <circle cx="130" cy="90" r="12" fill="#f7c948" stroke="#b88612" stroke-width="2"/>
+              <circle cx="130" cy="90" r="8.2" fill="#ffe380" stroke="#b88612" stroke-width="1"/>
+              <path d="M124.5 85.5a8 8 0 0 1 6-2.5" fill="none" stroke="#fff4cc" stroke-width="1.6" stroke-linecap="round"/>
+            </g>
+            <g class="jar-coin">
+              <circle cx="60" cy="73" r="12" fill="#f7c948" stroke="#b88612" stroke-width="2"/>
+              <circle cx="60" cy="73" r="8.2" fill="#ffe380" stroke="#b88612" stroke-width="1"/>
+              <path d="M54.5 68.5a8 8 0 0 1 6-2.5" fill="none" stroke="#fff4cc" stroke-width="1.6" stroke-linecap="round"/>
+            </g>
+            <g class="jar-coin">
+              <circle cx="80" cy="73" r="12" fill="#f7c948" stroke="#b88612" stroke-width="2"/>
+              <circle cx="80" cy="73" r="8.2" fill="#ffe380" stroke="#b88612" stroke-width="1"/>
+              <path d="M74.5 68.5a8 8 0 0 1 6-2.5" fill="none" stroke="#fff4cc" stroke-width="1.6" stroke-linecap="round"/>
+            </g>
+            <g class="jar-coin">
+              <circle cx="100" cy="73" r="12" fill="#f7c948" stroke="#b88612" stroke-width="2"/>
+              <circle cx="100" cy="73" r="8.2" fill="#ffe380" stroke="#b88612" stroke-width="1"/>
+              <path d="M94.5 68.5a8 8 0 0 1 6-2.5" fill="none" stroke="#fff4cc" stroke-width="1.6" stroke-linecap="round"/>
+            </g>
+            <g class="jar-coin">
+              <circle cx="120" cy="73" r="12" fill="#f7c948" stroke="#b88612" stroke-width="2"/>
+              <circle cx="120" cy="73" r="8.2" fill="#ffe380" stroke="#b88612" stroke-width="1"/>
+              <path d="M114.5 68.5a8 8 0 0 1 6-2.5" fill="none" stroke="#fff4cc" stroke-width="1.6" stroke-linecap="round"/>
+            </g>
+            <g class="jar-coin">
+              <circle cx="70" cy="56" r="12" fill="#f7c948" stroke="#b88612" stroke-width="2"/>
+              <circle cx="70" cy="56" r="8.2" fill="#ffe380" stroke="#b88612" stroke-width="1"/>
+              <path d="M64.5 51.5a8 8 0 0 1 6-2.5" fill="none" stroke="#fff4cc" stroke-width="1.6" stroke-linecap="round"/>
+            </g>
+            <g class="jar-coin">
+              <circle cx="90" cy="56" r="12" fill="#f7c948" stroke="#b88612" stroke-width="2"/>
+              <circle cx="90" cy="56" r="8.2" fill="#ffe380" stroke="#b88612" stroke-width="1"/>
+              <path d="M84.5 51.5a8 8 0 0 1 6-2.5" fill="none" stroke="#fff4cc" stroke-width="1.6" stroke-linecap="round"/>
+            </g>
+            <g class="jar-coin">
+              <circle cx="110" cy="56" r="12" fill="#f7c948" stroke="#b88612" stroke-width="2"/>
+              <circle cx="110" cy="56" r="8.2" fill="#ffe380" stroke="#b88612" stroke-width="1"/>
+              <path d="M104.5 51.5a8 8 0 0 1 6-2.5" fill="none" stroke="#fff4cc" stroke-width="1.6" stroke-linecap="round"/>
+            </g>
+          </g>
+          <path d="M24 44 C24 94, 48 112, 90 112 C132 112, 156 94, 156 44 C142 54, 118 58, 90 58 C62 58, 38 54, 24 44 Z" fill="#1332b0" fill-opacity="0.28" stroke="#c8d6ff" stroke-opacity="0.45" stroke-width="2"/>
+          <path d="M38 62 C41 86, 52 99, 68 103" fill="none" stroke="#c8d6ff" stroke-opacity="0.32" stroke-width="3" stroke-linecap="round"/>
+          <path d="M24 44 C38 54, 62 58, 90 58 C118 58, 142 54, 156 44" fill="none" stroke="#f7c948" stroke-width="3" stroke-linecap="round"/>
+          <path d="M56 112 H124" fill="none" stroke="#b88612" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div class="swear-jar-stats">
+        <h3 class="swear-jar-heading" id="swear-jar-heading"></h3>
+        <div class="swear-jar-count" id="swear-jar-count"></div>
+        <ul class="swear-jar-players" id="swear-jar-players"></ul>
+        <div class="swear-jar-highlight" id="swear-jar-top-donor"></div>
+        <div class="swear-jar-highlight" id="swear-jar-most-expensive"></div>
+      </div>
+    </section>
     <div class="winner-actions">
       <button id="btn-new-game" class="btn-primary" type="button">Uusi peli</button>
       <button id="btn-pause-from-winner" class="btn-ghost" type="button">Korjaa viimeisiä vuoroja</button>
