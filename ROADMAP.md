@@ -175,8 +175,8 @@ Not urgent, mostly not user-visible, listed so it isn't rediscovered from scratc
   auth, no cookies, nothing cross-user), which is why it's here and not above.
 - `showScreen(id)` switches screens but does not move keyboard focus; it is the natural home for
   that.
-- Nothing stops two players having the same name. It works — elimination is index-based — but
-  the scoreboard is confusing.
+- ~~Nothing stops two players having the same name.~~ **Done:** `validatePlayerNames()` in
+  `js/rules.js` rejects duplicate names (trimmed, NFC- and case-folded).
 
 ---
 

@@ -205,6 +205,145 @@ function editLastEntry(history, updatedEntry){
   return [...history.slice(0, -1), { ...last, ...updatedEntry }];
 }
 
+function capitalize(s){
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+// Validate setup player names: trim whitespace, drop blanks, require at least
+// two players, and reject duplicates folded by NFC and lowercase so the
+// scoreboard never shows ambiguous identical names.
+function validatePlayerNames(rawNames){
+  const names = rawNames.map(n => n.trim()).filter(Boolean);
+  if(names.length < 2){
+    return { names, error: 'Kirjoita vähintään kahden pelaajan nimet.' };
+  }
+  const seen = new Set();
+  for(const name of names){
+    const key = name.normalize('NFC').toLowerCase();
+    if(seen.has(key)){
+      return { names, error: 'Jokaisella pelaajalla pitää olla eri nimi.' };
+    }
+    seen.add(key);
+  }
+  return { names, error: null };
+}
+
+// Classify a spoken or typed answer into the partial history entry recorded by
+// recordTurn(). Matching happens at the caller so rules.js stays independent
+// of matching.js.
+function classifyAnswer(raw, matchedCanonical, usedAnswers){
+  if(!matchedCanonical){
+    return {
+      outcome: 'invalid',
+      raw,
+      canonical: null,
+      reasonPrefix: `"${raw}" ei ole tämän kategorian listalla.`
+    };
+  }
+  if(usedAnswers.has(matchedCanonical)){
+    return {
+      outcome: 'duplicate',
+      raw,
+      canonical: null,
+      reasonPrefix: `${capitalize(matchedCanonical)} on jo sanottu!`
+    };
+  }
+  return {
+    outcome: 'ok',
+    raw,
+    canonical: matchedCanonical,
+    reasonPrefix: null
+  };
+}
+
+// Decide whether a moderator correction in the pause panel should be accepted,
+// rejected, or offered as an off-list override. Matching/letter helpers are
+// passed in so rules.js keeps no dependency on matching.js.
+function evaluateModeratorAccept(rawInput, usedAnswers, { match, normalize, hasLetters }){
+  const candidate = rawInput.trim();
+  if(!candidate){
+    return { status: 'reject', message: 'Kirjoita ensin, mitä pelaaja sanoi.' };
+  }
+
+  const matched = match(candidate);
+  if(matched){
+    if(usedAnswers.has(matched)){
+      return { status: 'reject', message: `${capitalize(matched)} on jo sanottu — ei voida hyväksyä.` };
+    }
+    return {
+      status: 'accept',
+      entryPatch: {
+        outcome: 'ok',
+        raw: candidate,
+        canonical: matched,
+        reasonPrefix: null,
+        override: false
+      },
+      message: `${capitalize(matched)} merkitty oikeaksi.`
+    };
+  }
+
+  const norm = normalize(candidate);
+  if(!hasLetters(norm)){
+    return { status: 'reject', message: 'Vastauksessa pitää olla kirjaimia.' };
+  }
+  if(usedAnswers.has(norm)){
+    return { status: 'reject', message: `${capitalize(norm)} on jo sanottu — ei voida hyväksyä.` };
+  }
+
+  return {
+    status: 'needs_override',
+    pendingText: candidate,
+    message: `"${candidate}" ei ole kategorian listalla. Voit hyväksyä sen silti.`
+  };
+}
+
+function evaluateModeratorOverride(pendingText, usedAnswers, { normalize, hasLetters }){
+  if(!pendingText){
+    return { status: 'reject', message: 'Vastausta ei voi hyväksyä (tyhjä tai jo sanottu).' };
+  }
+  const norm = normalize(pendingText);
+  if(!hasLetters(norm) || usedAnswers.has(norm)){
+    return { status: 'reject', message: 'Vastausta ei voi hyväksyä (tyhjä tai jo sanottu).' };
+  }
+  return {
+    status: 'accept',
+    entryPatch: {
+      outcome: 'ok',
+      raw: pendingText,
+      canonical: norm,
+      reasonPrefix: null,
+      override: true
+    },
+    message: `"${capitalize(norm)}" hyväksytty poikkeuksena.`
+  };
+}
+
+function describeEntry(entry, playerNames){
+  const name = playerNames[entry.playerIndex] || '?';
+  let detail;
+  if(entry.outcome === 'ok'){
+    detail = `Hyväksytty (${capitalize(entry.canonical)})`;
+  } else if(entry.outcome === 'timeout'){
+    detail = 'Aika loppui (varoitus)';
+  } else if(entry.outcome === 'duplicate'){
+    detail = `Toistettu vastaus: "${entry.raw}" (varoitus)`;
+  } else {
+    detail = `Hylätty vastaus: "${entry.raw}" (varoitus)`;
+  }
+  return `Kierros ${entry.round} — ${name}: ${detail}`;
+}
+
+function winnerHeadline(state){
+  const active = state.players.filter(p => !p.eliminated);
+  if(state.endReason === 'all_answered'){
+    return active.length === 1
+      ? `🏆 ${active[0].name} voitti! Kaikki vastaukset sanottu.`
+      : '🏆 Kaikki vastaukset sanottu!';
+  }
+  return `🏆 ${active[0].name} voitti!`;
+}
+
 // No-op in the browser; a real CommonJS module in Node.
 if(typeof module !== 'undefined'){
   module.exports = {
@@ -216,6 +355,13 @@ if(typeof module !== 'undefined'){
     rankPlayers,
     deriveGameState,
     undoLastEntry,
-    editLastEntry
+    editLastEntry,
+    capitalize,
+    validatePlayerNames,
+    classifyAnswer,
+    evaluateModeratorAccept,
+    evaluateModeratorOverride,
+    describeEntry,
+    winnerHeadline
   };
 }

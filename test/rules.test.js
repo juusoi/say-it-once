@@ -12,8 +12,20 @@ const {
   rankPlayers,
   deriveGameState,
   undoLastEntry,
-  editLastEntry
+  editLastEntry,
+  capitalize,
+  validatePlayerNames,
+  classifyAnswer,
+  evaluateModeratorAccept,
+  evaluateModeratorOverride,
+  describeEntry,
+  winnerHeadline
 } = require('../js/rules.js');
+const { matchAnswer, normalize, hasLetters } = require('../js/matching.js');
+const { defaultCategories } = require('../js/categories.js');
+
+const CITIES = defaultCategories()[0].answers;
+const MOD_DEPS = { match: (w) => matchAnswer(w, CITIES), normalize, hasLetters };
 
 test('cardForWarnings maps a warning count to a card', () => {
   assert.equal(cardForWarnings(0), 'none');
@@ -374,4 +386,160 @@ test('deriveGameState excludes moderator overrides from category exhaustion coun
   ], 2);
   assert.equal(end.gameOver, true);
   assert.equal(end.endReason, 'all_answered');
+});
+
+// ---------- EXTRACTED GAME HELPERS (FINDINGS.md E & J) ----------
+
+test('capitalize uppercases the first character including Finnish letters', () => {
+  assert.equal(capitalize('helsinki'), 'Helsinki');
+  assert.equal(capitalize('ähtäri'), 'Ähtäri');
+  assert.equal(capitalize(''), '');
+});
+
+test('validatePlayerNames trims blanks and rejects fewer than two or duplicate names', () => {
+  for(const tooFew of [[], ['Anna'], ['Anna', '   ']]){
+    assert.deepEqual(validatePlayerNames(tooFew), {
+      names: tooFew.map(n => n.trim()).filter(Boolean),
+      error: 'Kirjoita vähintään kahden pelaajan nimet.'
+    });
+  }
+  for(const dup of [
+    ['Anna', 'Anna'],
+    ['Anna', ' Anna '],
+    ['Anna', 'anna'],
+    ['Äiti', 'Äiti'.normalize('NFD')]
+  ]){
+    assert.equal(validatePlayerNames(dup).error, 'Jokaisella pelaajalla pitää olla eri nimi.');
+  }
+  assert.deepEqual(validatePlayerNames([' Anna ', '', 'Mikko']), {
+    names: ['Anna', 'Mikko'],
+    error: null
+  });
+});
+
+test('classifyAnswer maps invalid, duplicate, and valid answers to history entry fields', () => {
+  const used = new Set(['helsinki']);
+  assert.deepEqual(classifyAnswer('foo', null, used), {
+    outcome: 'invalid',
+    raw: 'foo',
+    canonical: null,
+    reasonPrefix: '"foo" ei ole tämän kategorian listalla.'
+  });
+  assert.deepEqual(classifyAnswer('Helsingissä', 'helsinki', used), {
+    outcome: 'duplicate',
+    raw: 'Helsingissä',
+    canonical: null,
+    reasonPrefix: 'Helsinki on jo sanottu!'
+  });
+  assert.deepEqual(classifyAnswer('Turussa', 'turku', used), {
+    outcome: 'ok',
+    raw: 'Turussa',
+    canonical: 'turku',
+    reasonPrefix: null
+  });
+});
+
+test('evaluateModeratorAccept handles empty, matched, duplicate, letterless, and off-list inputs', () => {
+  const used = new Set(['helsinki', 'vanha']);
+
+  assert.deepEqual(evaluateModeratorAccept('   ', used, MOD_DEPS), {
+    status: 'reject',
+    message: 'Kirjoita ensin, mitä pelaaja sanoi.'
+  });
+  assert.deepEqual(evaluateModeratorAccept('Turussa', used, MOD_DEPS), {
+    status: 'accept',
+    entryPatch: {
+      outcome: 'ok',
+      raw: 'Turussa',
+      canonical: 'turku',
+      reasonPrefix: null,
+      override: false
+    },
+    message: 'Turku merkitty oikeaksi.'
+  });
+  assert.deepEqual(evaluateModeratorAccept('Helsingissä', used, MOD_DEPS), {
+    status: 'reject',
+    message: 'Helsinki on jo sanottu — ei voida hyväksyä.'
+  });
+  for(const bad of ['-', '123-456', ' - ']){
+    assert.deepEqual(evaluateModeratorAccept(bad, used, MOD_DEPS), {
+      status: 'reject',
+      message: 'Vastauksessa pitää olla kirjaimia.'
+    });
+  }
+  assert.deepEqual(evaluateModeratorAccept('Vanha', used, MOD_DEPS), {
+    status: 'reject',
+    message: 'Vanha on jo sanottu — ei voida hyväksyä.'
+  });
+  assert.deepEqual(evaluateModeratorAccept('  Ahvenanmaa  ', used, MOD_DEPS), {
+    status: 'needs_override',
+    pendingText: 'Ahvenanmaa',
+    message: '"Ahvenanmaa" ei ole kategorian listalla. Voit hyväksyä sen silti.'
+  });
+});
+
+test('evaluateModeratorOverride accepts unused text with letters and rejects invalid or duplicate text', () => {
+  const used = new Set(['ahvenanmaa']);
+
+  assert.deepEqual(evaluateModeratorOverride('Uusi paikka', used, { normalize, hasLetters }), {
+    status: 'accept',
+    entryPatch: {
+      outcome: 'ok',
+      raw: 'Uusi paikka',
+      canonical: 'uusi paikka',
+      reasonPrefix: null,
+      override: true
+    },
+    message: '"Uusi paikka" hyväksytty poikkeuksena.'
+  });
+  for(const bad of ['', '-', '123-456', 'Ahvenanmaa']){
+    assert.deepEqual(evaluateModeratorOverride(bad, used, { normalize, hasLetters }), {
+      status: 'reject',
+      message: 'Vastausta ei voi hyväksyä (tyhjä tai jo sanottu).'
+    });
+  }
+});
+
+test('describeEntry formats all turn outcomes and falls back to ? for missing players', () => {
+  const names = ['Anna', 'Mikko'];
+  assert.equal(
+    describeEntry({ round: 2, playerIndex: 0, outcome: 'ok', raw: 'helsingissä', canonical: 'helsinki' }, names),
+    'Kierros 2 — Anna: Hyväksytty (Helsinki)'
+  );
+  assert.equal(
+    describeEntry({ round: 1, playerIndex: 1, outcome: 'timeout', raw: null, canonical: null }, names),
+    'Kierros 1 — Mikko: Aika loppui (varoitus)'
+  );
+  assert.equal(
+    describeEntry({ round: 3, playerIndex: 0, outcome: 'duplicate', raw: 'turku', canonical: null }, names),
+    'Kierros 3 — Anna: Toistettu vastaus: "turku" (varoitus)'
+  );
+  assert.equal(
+    describeEntry({ round: 1, playerIndex: 5, outcome: 'invalid', raw: 'foo', canonical: null }, names),
+    'Kierros 1 — ?: Hylätty vastaus: "foo" (varoitus)'
+  );
+});
+
+test('winnerHeadline formats elimination and all_answered endings', () => {
+  assert.equal(
+    winnerHeadline({
+      endReason: 'eliminations',
+      players: [{ name: 'Anna', eliminated: false }, { name: 'Mikko', eliminated: true }]
+    }),
+    '🏆 Anna voitti!'
+  );
+  assert.equal(
+    winnerHeadline({
+      endReason: 'all_answered',
+      players: [{ name: 'Anna', eliminated: false }, { name: 'Mikko', eliminated: true }]
+    }),
+    '🏆 Anna voitti! Kaikki vastaukset sanottu.'
+  );
+  assert.equal(
+    winnerHeadline({
+      endReason: 'all_answered',
+      players: [{ name: 'Anna', eliminated: false }, { name: 'Mikko', eliminated: false }]
+    }),
+    '🏆 Kaikki vastaukset sanottu!'
+  );
 });

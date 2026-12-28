@@ -14,7 +14,8 @@ node --test test/*.test.js
 
 Note the glob. `node --test test/` **fails** — Node resolves the directory as a module.
 
-- `test/matching.test.js` — `normalize`, `hasLetters`, `levenshtein`, `stemOf`, `matchAnswer` and
+- `test/matching.test.js` — `normalize` (including NFC folding), `hasLetters`, `levenshtein`,
+  `stemOf`, `matchAnswer` (including pinned loose short-stem cases), `pickBestAlternative` and
   `validateCategories` (every mistake in hand-written category JSON that would card a player
   unfairly). The
   load-bearing case is the sweep over all 72 cities in the form a Finnish speaker actually
@@ -24,7 +25,9 @@ Note the glob. `node --test test/` **fails** — Node resolves the directory as 
   and pure history-replay round engine: `cardForWarnings` (warning 2 is the red card),
   `warningCountLabel` (singular only at 1), `warningMessage`, `answerCountLabel`,
   `eliminationReasonMessage`, `rankPlayers`, `deriveGameState` (full-round completion,
-  sudden-death extra rounds, `isNewRound`), `undoLastEntry` and `editLastEntry`.
+  sudden-death extra rounds, `isNewRound`), `undoLastEntry`, `editLastEntry`, `capitalize`,
+  `validatePlayerNames`, `classifyAnswer`, `evaluateModeratorAccept`,
+  `evaluateModeratorOverride`, `describeEntry` and `winnerHeadline`.
 - `test/version.test.js` — the app version is a `MAJOR.MINOR.PATCH` string with no leading
   zeroes, matching the format the footer shows and README.md documents.
 - `test/categories.test.js` — structural validation of the shipped data: unique lowercase
@@ -105,8 +108,9 @@ existing is what makes turn advance and elimination observable.
 - In a browser without speech support (Firefox), the warning banner appears **on this screen**,
   before starting a game — not only after.
 - *"+ Lisää pelaaja"* adds a row; the `✕` removes the row it belongs to, not a different one.
-- Starting with fewer than two named players is refused with a message above *Aloita peli*.
-- The footer shows *Versio 0.2.2* (the `APP_VERSION` in `js/version.js`), and it stays visible on
+- Starting with fewer than two named players, or with duplicate player names (case-insensitive),
+  is refused with a message above *Aloita peli*.
+- The footer shows *Versio 0.2.3* (the `APP_VERSION` in `js/version.js`), and it stays visible on
   every screen — setup, game and winner.
 
 ### 2. The three answer paths — the core of the game

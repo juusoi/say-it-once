@@ -75,8 +75,8 @@ See [deploy/README.md](deploy/README.md) for how that reaches the server.
 ```
 index.html          markup for the four screens (setup, admin, game, winner)
 css/styles.css      all styling
-js/matching.js      normalize / stem / Levenshtein / matchAnswer / validateCategories — pure, no DOM
-js/rules.js         warning-to-card rule, Finnish labels, result ranking, pure history-replay round engine — pure, no DOM
+js/matching.js      normalize / hasLetters / stem / Levenshtein / matchAnswer / pickBestAlternative / validateCategories — pure, no DOM
+js/rules.js         warning-to-card rule, Finnish labels, player validation, answer classification, moderator decisions, entry/winner text, ranking, pure history-replay round engine — pure, no DOM
 js/categories.js    the category data — city list, inflected forms, defaults
 js/version.js       the app version constant, shown in the page footer
 js/game.js          state, screen switching, speech, timer, sound/light, game logic
@@ -139,7 +139,7 @@ nothing is a tool for drafting category data, not something to put in front of a
 ## Versioning
 
 The version lives in one place, `js/version.js`, and is shown in the page footer
-(*Versio 0.2.2*). It follows [semantic versioning](https://semver.org); with no public API,
+(*Versio 0.2.3*). It follows [semantic versioning](https://semver.org); with no public API,
 read the positions as:
 
 - **MAJOR** — a rules change, or anything that invalidates how an existing player understands

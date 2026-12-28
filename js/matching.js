@@ -9,7 +9,7 @@
 // file:// workflow is unaffected. See README.md.
 
 function normalize(w){
-  return w.toLowerCase().trim().replace(/[^a-zäöå\s-]/g,'').replace(/\s+/g,' ').trim();
+  return w.normalize('NFC').toLowerCase().trim().replace(/[^a-zäöå\s-]/g,'').replace(/\s+/g,' ').trim();
 }
 
 // Whether a string contains at least one Finnish alphabet letter (a–ö)
@@ -88,8 +88,9 @@ function matchAnswer(raw, answers){
   // rarely mangles the initial sound, so require the first letter to match --
   // that is what rejects "talo" as salo. And no edits at all below six
   // characters, because one edit on a four-letter word is most of the word --
-  // that is what rejects "poro" as pori, which the first-letter guard alone
-  // does not, both starting with p.
+  // that is what rejects bare "poro" as pori, which the first-letter guard alone
+  // does not, both starting with p. (Tier 3's three-character stem "por" still
+  // accepts inflected forms like "poron"; see test/matching.test.js.)
   //
   // The short names (kemi, pori, salo, oulu, akaa) lose their noise tolerance
   // entirely. Affordable now and not before: tier 3 above covers their
@@ -104,6 +105,20 @@ function matchAnswer(raw, answers){
     }
   }
   return best;
+}
+
+// Pick the highest-ranked speech recognition alternative that matches a valid
+// answer in `answers`, or fall back to the top guess so a rejection quotes
+// what the player was actually heard to say. Accepts either an array-like
+// SpeechRecognitionResult (items with `.transcript`) or plain strings.
+function pickBestAlternative(alternatives, answers){
+  if(!alternatives || alternatives.length === 0) return '';
+  const textOf = (item) => typeof item === 'string' ? item : item.transcript;
+  for(let i = 0; i < alternatives.length; i++){
+    const text = textOf(alternatives[i]);
+    if(matchAnswer(text, answers)) return text;
+  }
+  return textOf(alternatives[0]);
 }
 
 // Returns a Finnish error message for the first problem found in category data,
@@ -140,4 +155,4 @@ function validateCategories(data){
 }
 
 // No-op in the browser; a real CommonJS module in Node.
-if(typeof module !== 'undefined') module.exports = { normalize, hasLetters, levenshtein, stemOf, matchAnswer, validateCategories };
+if(typeof module !== 'undefined') module.exports = { normalize, hasLetters, levenshtein, stemOf, matchAnswer, pickBestAlternative, validateCategories };
