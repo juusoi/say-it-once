@@ -61,8 +61,11 @@
         <span class="signal-dot" aria-hidden="true"></span>
         <span class="signal-label" id="signal-label" aria-live="polite">Valmiina</span>
       </div>
-      <button id="mic-btn" class="mic-btn" onclick="startListening()" aria-label="Sano vastaus">🎤</button>
-      <div class="hint" id="mic-hint" aria-live="polite">Paina ja sano vastaus</div>
+      <button id="mic-btn" class="mic-btn" type="button" onclick="toggleListening()" aria-label="Käynnistä mikrofoni" aria-pressed="false">
+        <span class="mic-icon" aria-hidden="true">🎤</span>
+        <span class="mic-state" id="mic-state">Mikrofoni pois</span>
+      </button>
+      <div class="hint" id="mic-hint" aria-live="polite">Paina nappia tai pidä välilyöntiä pohjassa</div>
       <div class="manual-row">
         <input type="text" id="manual-input" placeholder="...tai kirjoita tähän" aria-label="Kirjoita vastaus">
         <button class="btn-ghost" onclick="submitManual()">OK</button>
@@ -75,6 +78,9 @@
 
   <div id="winner-screen" class="panel hidden">
     <div class="winner" id="winner-text"></div>
+    <div class="winner-reason hidden" id="winner-reason" role="status"></div>
+    <div class="results-heading" id="results-heading"></div>
+    <div class="results-list" id="results-list"></div>
     <button class="btn-primary" style="width:100%;" onclick="resetGame()">Uusi peli</button>
   </div>
 

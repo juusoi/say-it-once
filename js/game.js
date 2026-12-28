@@ -1,11 +1,16 @@
 // ---------- STATE ----------
 const TURN_SECONDS = 30;
+const MIC_IDLE_HINT = "Paina nappia tai pidä välilyöntiä pohjassa";
 let CATEGORIES = defaultCategories();
 let selectedCategoryIndex = 0;
 let players = [];
 let currentIndex = 0;
 let usedAnswers = new Set();
+let eliminationOrder = 0;
 let recognizer = null;
+let spaceHolding = false;
+let micOffTonePlayed = false;
+let micScored = false;
 let gameOver = false;
 let turnTimer = null;
 // Bumped every time a turn begins. A speech result captured for an older turn
@@ -74,7 +79,7 @@ function startGame(){
   selectedCategoryIndex = parseInt(document.getElementById('category-select').value, 10);
   const inputs = [...document.querySelectorAll('#player-inputs input')];
   players = inputs.map(i => i.value.trim()).filter(Boolean)
-    .map(name => ({name, warnings: 0, eliminated:false}));
+    .map(name => ({name, warnings: 0, eliminated: false, eliminatedAt: null, answers: []}));
   if(players.length < 2){
     alert("Lisää vähintään kaksi pelaajaa.");
     return;
@@ -85,6 +90,7 @@ function startGame(){
   }
   currentIndex = 0;
   usedAnswers = new Set();
+  eliminationOrder = 0;
   gameOver = false;
   document.getElementById('setup-screen').classList.add('hidden');
   document.getElementById('game-screen').classList.remove('hidden');
@@ -92,6 +98,7 @@ function startGame(){
   document.getElementById('game-limitation-note').textContent =
     `Kategoria: ${CATEGORIES[selectedCategoryIndex].name}. Taivutusmuodot tunnistetaan yleensä automaattisesti — sano vastaus siinä muodossa kuin se luontevasti tulee.`;
   clearFeedback();
+  showSignal('idle');
   startTurn();
   checkSpeechSupport();
 }
@@ -174,16 +181,34 @@ const SPEECH_ERRORS = {
   'no-speech': "En kuullut mitään — yritä uudelleen tai kirjoita."
 };
 
-function startListening(){
+function setMicUI(listening, hintText){
+  const btn = document.getElementById('mic-btn');
+  btn.classList.toggle('listening', listening);
+  btn.setAttribute('aria-pressed', listening ? 'true' : 'false');
+  btn.setAttribute('aria-label', listening ? 'Lopeta kuuntelu' : 'Käynnistä mikrofoni');
+  document.getElementById('mic-state').textContent = listening ? 'Mikrofoni päällä' : 'Mikrofoni pois';
+  if(hintText !== undefined){
+    document.getElementById('mic-hint').textContent = hintText;
+  }
+}
+
+function toggleListening(){
+  if(recognizer){
+    finishListening();
+  } else {
+    startListening(false);
+  }
+}
+
+function startListening(viaSpace){
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if(!SR) return;
+  if(!SR || gameOver) return;
   // The mic press is a user gesture, so it is where the AudioContext is
   // allowed to be created or resumed. Browsers block autoplay otherwise.
   ensureAudio();
   // Already listening: constructing a second recognizer over the live one and
   // calling start() again throws InvalidStateError.
   if(recognizer) return;
-  const btn = document.getElementById('mic-btn');
   const hint = document.getElementById('mic-hint');
   const startedTurn = turnId;
   recognizer = new SR();
@@ -191,13 +216,17 @@ function startListening(){
   recognizer.interimResults = false;
   recognizer.maxAlternatives = 3;
 
-  btn.classList.add('listening');
-  hint.textContent = "Kuuntelen...";
+  micOffTonePlayed = false;
+  micScored = false;
+  setMicUI(true, viaSpace
+    ? "Kuuntelen — vapauta välilyönti kun olet valmis"
+    : "Kuuntelen — puhu nyt");
 
   recognizer.onresult = (event) => {
     // A result that arrives after the turn has moved on (timeout, another
     // answer) belongs to a finished turn and must not be scored.
     if(startedTurn !== turnId) return;
+    micScored = true;
     handleAnswer(pickBestAlternative(event.results[0]));
   };
   // onerror is always followed by onend, which would reset the hint and hide the
@@ -205,28 +234,50 @@ function startListening(){
   let errored = false;
   recognizer.onerror = (event) => {
     errored = true;
+    if(startedTurn !== turnId) return;
     hint.textContent = SPEECH_ERRORS[event.error]
       || "En kuullut kunnolla — yritä uudelleen tai kirjoita.";
   };
   recognizer.onend = () => {
     recognizer = null;
-    btn.classList.remove('listening');
-    if(!errored) hint.textContent = "Paina ja sano vastaus";
+    spaceHolding = false;
+    setMicUI(false, errored ? undefined : MIC_IDLE_HINT);
+    // Skip the mic-off cue when an answer tone (ok/warn/red) already played,
+    // or when finishListening() already played it on release/toggle.
+    if(!micScored && !micOffTonePlayed && !gameOver){
+      micOffTonePlayed = true;
+      playTone('mic-off');
+    }
   };
 
   try{
     recognizer.start();
+    playTone('mic-on');
   } catch(e){
     recognizer = null;
-    btn.classList.remove('listening');
-    hint.textContent = "Puheentunnistusta ei saatu käyntiin — kirjoita vastaus.";
+    spaceHolding = false;
+    setMicUI(false, "Puheentunnistusta ei saatu käyntiin — kirjoita vastaus.");
   }
+}
+
+// End listening gracefully (spacebar release or tapping the active mic button):
+// call stop() rather than abort() so speech already captured is still finalized
+// and delivered to onresult.
+function finishListening(){
+  if(!recognizer) return;
+  if(!micOffTonePlayed){
+    micOffTonePlayed = true;
+    playTone('mic-off');
+  }
+  setMicUI(false);
+  try{ recognizer.stop(); } catch(e){ /* already stopped */ }
 }
 
 // Stop an in-flight recognizer without scoring its result. The turn-id guard
 // in onresult already rejects late results; this also releases the mic and
 // resets the button so it does not stay stuck pulsing.
 function stopListening(){
+  spaceHolding = false;
   if(!recognizer) return;
   const r = recognizer;
   recognizer = null;
@@ -234,9 +285,47 @@ function stopListening(){
   r.onend = null;
   r.onerror = null;
   try{ r.abort(); } catch(e){ /* already stopped */ }
-  document.getElementById('mic-btn').classList.remove('listening');
-  document.getElementById('mic-hint').textContent = "Paina ja sano vastaus";
+  setMicUI(false, MIC_IDLE_HINT);
 }
+
+function isTypingTarget(el){
+  if(!el) return false;
+  const tag = el.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+}
+
+function isGameScreenActive(){
+  return !gameOver && !document.getElementById('game-screen').classList.contains('hidden');
+}
+
+// Push-to-talk with spacebar hold while on the game screen. Ignored when typing
+// in an input so multi-word manual answers still accept spaces.
+document.addEventListener('keydown', (e) => {
+  if(e.code !== 'Space') return;
+  if(!isGameScreenActive() || isTypingTarget(e.target)) return;
+  if(e.ctrlKey || e.metaKey || e.altKey) return;
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR) return;
+  // Prevent page scrolling and prevent Space from triggering a synthetic click
+  // if the mic button happens to have focus.
+  e.preventDefault();
+  if(e.repeat || spaceHolding) return;
+  spaceHolding = true;
+  startListening(true);
+});
+
+document.addEventListener('keyup', (e) => {
+  if(e.code !== 'Space' || !spaceHolding) return;
+  e.preventDefault();
+  spaceHolding = false;
+  finishListening();
+});
+
+window.addEventListener('blur', () => {
+  if(!spaceHolding) return;
+  spaceHolding = false;
+  finishListening();
+});
 
 function submitManual(){
   const input = document.getElementById('manual-input');
@@ -284,9 +373,14 @@ function handleAnswer(raw){
   }
 
   usedAnswers.add(answer);
+  players[currentIndex].answers.push(answer);
   document.getElementById('feedback').className = 'feedback ok';
   document.getElementById('feedback').textContent = `${capitalize(answer)} hyväksytty.`;
   signal('ok');
+  if(usedAnswers.size >= currentAnswers().length){
+    finishGame(null, true);
+    return;
+  }
   nextTurn();
 }
 
@@ -298,14 +392,20 @@ function issueWarning(prefix){
   const p = players[currentIndex];
   p.warnings += 1;
   const card = cardForWarnings(p.warnings);
-  if(card === 'red') p.eliminated = true;
+  let elimReason = null;
+  if(card === 'red'){
+    p.eliminated = true;
+    eliminationOrder += 1;
+    p.eliminatedAt = eliminationOrder;
+    elimReason = eliminationReasonMessage(p.name, prefix, p.warnings);
+  }
 
   const feedback = document.getElementById('feedback');
   feedback.className = 'feedback ' + (card === 'red' ? 'red' : 'warn');
   feedback.textContent = warningMessage(prefix, p.warnings);
   signal(card === 'red' ? 'red' : 'warn');
   renderScoreboard();
-  checkGameOver();
+  checkGameOver(elimReason);
   if(gameOver) return;
   nextTurn();
 }
@@ -319,19 +419,80 @@ function nextTurn(){
   startTurn();
 }
 
-function checkGameOver(){
+function checkGameOver(elimReason){
   const active = players.filter(p=>!p.eliminated);
   if(active.length <= 1){
-    gameOver = true;
-    clearTimer();
-    stopListening();
-    document.getElementById('game-screen').classList.add('hidden');
-    const winnerScreen = document.getElementById('winner-screen');
-    winnerScreen.classList.remove('hidden');
-    document.getElementById('winner-text').textContent = active.length === 1
+    finishGame(elimReason || null, false);
+  }
+}
+
+function finishGame(elimReason, allAnswered){
+  const active = players.filter(p=>!p.eliminated);
+  gameOver = true;
+  clearTimer();
+  stopListening();
+  document.getElementById('game-screen').classList.add('hidden');
+  const winnerScreen = document.getElementById('winner-screen');
+  winnerScreen.classList.remove('hidden');
+
+  const winnerText = document.getElementById('winner-text');
+  if(allAnswered){
+    winnerText.textContent = active.length === 1
+      ? `🏆 ${active[0].name} voitti! Kaikki vastaukset sanottu.`
+      : `🏆 Kaikki vastaukset sanottu!`;
+  } else {
+    winnerText.textContent = active.length === 1
       ? `🏆 ${active[0].name} voitti!`
       : `Peli päättyi tasapeliin.`;
   }
+
+  // When the match ends on a red card (e.g. only 2 players left), the game
+  // screen hides immediately; surface the exact same elimination reason here.
+  const reasonEl = document.getElementById('winner-reason');
+  if(elimReason){
+    reasonEl.textContent = elimReason;
+    reasonEl.classList.remove('hidden');
+  } else {
+    reasonEl.textContent = '';
+    reasonEl.classList.add('hidden');
+  }
+
+  renderResults();
+}
+
+function renderResults(){
+  const catName = CATEGORIES[selectedCategoryIndex].name;
+  document.getElementById('results-heading').textContent = `Tulokset — ${catName}`;
+  const list = document.getElementById('results-list');
+  list.innerHTML = '';
+
+  const ranked = rankPlayers(players);
+  ranked.forEach((p, idx) => {
+    const card = document.createElement('div');
+    card.className = 'result-card' + (idx === 0 ? ' first' : '');
+
+    const header = document.createElement('div');
+    header.className = 'result-header';
+
+    const rankName = document.createElement('div');
+    rankName.className = 'result-rank-name';
+    rankName.textContent = `${idx + 1}. ${p.name}`;
+
+    const count = document.createElement('span');
+    count.className = 'result-count';
+    count.textContent = answerCountLabel(p.answers.length);
+
+    header.append(rankName, count);
+
+    const answersEl = document.createElement('div');
+    answersEl.className = 'result-answers';
+    answersEl.textContent = p.answers.length > 0
+      ? p.answers.map(capitalize).join(', ')
+      : 'Ei hyväksyttyjä vastauksia';
+
+    card.append(header, answersEl);
+    list.appendChild(card);
+  });
 }
 
 // ---------- TURN TIMER ----------
@@ -339,6 +500,7 @@ function checkGameOver(){
 // answer, and after a warning that advances the turn. That single entry point
 // is what keeps the countdown in step with whose turn it is.
 function startTurn(){
+  stopListening();
   renderCurrentPlayer();
   startTimer();
 }
@@ -428,6 +590,14 @@ function playTone(kind){
       // A distinct two-note descent, lower and longer.
       tone(now, 300, 0.2, 0.24, 'sawtooth');
       tone(now + 0.18, 160, 0.36, 0.24, 'sawtooth');
+    } else if(kind === 'mic-on'){
+      // Short ascending chirp when the mic opens.
+      tone(now, 520, 0.06, 0.12);
+      tone(now + 0.045, 780, 0.08, 0.12);
+    } else if(kind === 'mic-off'){
+      // Short descending chirp when the mic closes.
+      tone(now, 640, 0.06, 0.11);
+      tone(now + 0.045, 420, 0.08, 0.11);
     }
   } catch(e){
     /* audio is best-effort */

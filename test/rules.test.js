@@ -3,7 +3,14 @@
 const test = require('node:test');
 const assert = require('node:assert');
 
-const { cardForWarnings, warningCountLabel, warningMessage } = require('../js/rules.js');
+const {
+  cardForWarnings,
+  warningCountLabel,
+  warningMessage,
+  answerCountLabel,
+  eliminationReasonMessage,
+  rankPlayers
+} = require('../js/rules.js');
 
 test('cardForWarnings maps a warning count to a card', () => {
   assert.equal(cardForWarnings(0), 'none');
@@ -36,4 +43,44 @@ test('warningMessage appends the red card phrase, and elimination, at two', () =
 test('warningMessage keeps the caller-supplied reason prefix intact', () => {
   assert.equal(warningMessage('Aika loppui!', 1), 'Aika loppui! 🟨 Keltainen kortti.');
   assert.equal(warningMessage('Helsinki on jo sanottu!', 2), 'Helsinki on jo sanottu! 🟥 Punainen kortti — pois pelistä.');
+});
+
+test('answerCountLabel uses the Finnish singular only at exactly one', () => {
+  assert.equal(answerCountLabel(0), '0 vastausta');
+  assert.equal(answerCountLabel(1), '1 vastaus');
+  assert.equal(answerCountLabel(2), '2 vastausta');
+  assert.equal(answerCountLabel(10), '10 vastausta');
+});
+
+test('eliminationReasonMessage pairs the player name with the red card reason', () => {
+  assert.equal(
+    eliminationReasonMessage('Mikko', 'Aika loppui!', 2),
+    'Mikko: Aika loppui! 🟥 Punainen kortti — pois pelistä.'
+  );
+  assert.equal(
+    eliminationReasonMessage('Anna', 'Helsinki on jo sanottu!', 2),
+    'Anna: Helsinki on jo sanottu! 🟥 Punainen kortti — pois pelistä.'
+  );
+});
+
+test('rankPlayers puts the winner first and eliminated players in reverse elimination order', () => {
+  const input = [
+    { name: 'Anna', warnings: 2, eliminated: true, eliminatedAt: 1, answers: ['helsinki'] },
+    { name: 'Mikko', warnings: 1, eliminated: false, eliminatedAt: null, answers: ['turku', 'tampere'] },
+    { name: 'Liisa', warnings: 2, eliminated: true, eliminatedAt: 2, answers: ['oulu', 'vaasa'] }
+  ];
+  const ranked = rankPlayers(input);
+  assert.deepEqual(ranked.map(p => p.name), ['Mikko', 'Liisa', 'Anna']);
+  // Does not mutate the original player array.
+  assert.deepEqual(input.map(p => p.name), ['Anna', 'Mikko', 'Liisa']);
+});
+
+test('rankPlayers breaks ties among surviving players by answer count then fewer warnings', () => {
+  const input = [
+    { name: 'Anna', warnings: 1, eliminated: false, eliminatedAt: null, answers: ['helsinki', 'turku'] },
+    { name: 'Mikko', warnings: 0, eliminated: false, eliminatedAt: null, answers: ['oulu', 'vaasa'] },
+    { name: 'Liisa', warnings: 1, eliminated: false, eliminatedAt: null, answers: ['tampere', 'lahti', 'kotka'] }
+  ];
+  const ranked = rankPlayers(input);
+  assert.deepEqual(ranked.map(p => p.name), ['Liisa', 'Mikko', 'Anna']);
 });
