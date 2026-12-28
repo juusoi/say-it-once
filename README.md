@@ -8,13 +8,15 @@ The UI is entirely in Finnish. This README is in English.
 
 ## Rules
 
-- Each player, in turn, gives one answer belonging to the active category, within 30 seconds.
+- Each player, in turn, gives one answer belonging to the active category, within 30 seconds
+  (tap the mic button, hold Spacebar, or type an answer).
 - An answer that has **already been said**, that **isn't valid for the category**, or that
   **takes longer than the timer** earns a warning. 🟨
 - **Warning 1 is a yellow card; warning 2 is a red card and you're out.** A correct answer
   shows a green light and a chime, a warning a yellow light and tone, the red card a distinct
   red signal.
-- Last player standing wins.
+- Last player standing wins (or the round ends if every answer in the category is used), and
+  the results screen lists players in finishing order with the answers each player said.
 
 Answers are matched in four tiers: the base form, any hand-written inflected forms, the
 base form's **stem** plus a Finnish case ending (so *Porvoossa* and *Helsingissä* work without
@@ -61,7 +63,7 @@ See [deploy/README.md](deploy/README.md) for how that reaches the server.
 index.html          markup for the four screens (setup, admin, game, winner)
 css/styles.css      all styling
 js/matching.js      normalize / stem / Levenshtein / matchAnswer — pure, no DOM
-js/rules.js         warning-to-card rule, Finnish labels — pure, no DOM
+js/rules.js         warning-to-card rule, Finnish labels, result ranking — pure, no DOM
 js/categories.js    the category data — city list, inflected forms, defaults
 js/version.js       the app version constant, shown in the page footer
 js/game.js          state, screen switching, speech, timer, sound/light, game logic
@@ -121,7 +123,7 @@ nothing is a tool for drafting category data, not something to put in front of a
 ## Versioning
 
 The version lives in one place, `js/version.js`, and is shown in the page footer
-(*Versio 0.1.0*). It follows [semantic versioning](https://semver.org); with no public API,
+(*Versio 0.1.1*). It follows [semantic versioning](https://semver.org); with no public API,
 read the positions as:
 
 - **MAJOR** — a rules change, or anything that invalidates how an existing player understands
