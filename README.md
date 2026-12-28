@@ -1,6 +1,6 @@
 # say-it-once
 
-A single-device party game in Finnish. The phone goes around the group; on your turn you
+A single-device party game in Finnish. The group shares one laptop; on your turn you
 press the mic and say a word belonging to the active category — *Suomen kaupungit*, say.
 Don't repeat what's already been said.
 
@@ -9,8 +9,9 @@ The UI is entirely in Finnish. This README is in English.
 ## Rules
 
 - Before every turn, a **5-second transition screen** shows who is up next, the round status
-  (and a new-round banner at the start of each round), and current yellow/red cards — never
-  previously answered words.
+  (and a new-round banner at the start of each round), current yellow/red cards, and how the
+  turn just taken went, including the word that was heard. That word is gone when the next turn
+  starts; earlier answers are never shown during a turn.
 - Each player, in turn, gives one answer belonging to the active category, within **20 seconds**
   (tap the mic button, hold Spacebar, or type an answer).
 - An answer that has **already been said**, that **isn't valid for the category**, or that
@@ -22,9 +23,10 @@ The UI is entirely in Finnish. This README is in English.
   in that round before elimination ends the game. If **every** player in a round gets a red card
   in the same round, nobody is eliminated yet — they continue into a sudden-death extra round
   (*Jatkokierros*) at 1 warning each until at least one player survives a round.
-- **Pause & rewind:** tap *Tauko* at any time (or *Korjaa / peru vuoroja* on the winner screen)
+- **Pause & rewind:** tap *Tauko* at any time (or *Korjaa viimeisiä vuoroja* on the winner screen)
   to freeze the timer and mic, undo recent turns, or flip the previous turn between right and
-  wrong (with a moderator override if needed).
+  wrong (with a moderator override if needed). *Lopeta peli* quits to the setup screen and keeps
+  the player names.
 - Last player standing at the end of a round wins (or the game ends immediately if every answer
   in the category is used), and the results screen lists players in finishing order with the
   answers each player said.
@@ -73,7 +75,7 @@ See [deploy/README.md](deploy/README.md) for how that reaches the server.
 ```
 index.html          markup for the four screens (setup, admin, game, winner)
 css/styles.css      all styling
-js/matching.js      normalize / stem / Levenshtein / matchAnswer — pure, no DOM
+js/matching.js      normalize / stem / Levenshtein / matchAnswer / validateCategories — pure, no DOM
 js/rules.js         warning-to-card rule, Finnish labels, result ranking, pure history-replay round engine — pure, no DOM
 js/categories.js    the category data — city list, inflected forms, defaults
 js/version.js       the app version constant, shown in the page footer
@@ -84,10 +86,10 @@ deploy/             in-image Caddyfile, Quadlet unit, server runbook
 .github/workflows/  CI and the GHCR release
 ```
 
-`js/matching.js` and `js/rules.js` are separate from `js/game.js` for one reason: `game.js`
-runs top-level code against the DOM and so can never be imported, while the matching logic and
-the warning-to-card rule are pure and are where a real bug would hide. All three files end with
-a `typeof module` guard, which is a no-op in the browser and a CommonJS export in Node.
+The other four scripts are separate from `js/game.js` for one reason: `game.js` runs top-level
+code against the DOM and so can never be imported, while the matching logic, the rules and the
+data are pure and are where a real bug would hide. All four end with a `typeof module` guard,
+which is a no-op in the browser and a CommonJS export in Node.
 
 **Deliberately plain: classic `<script>` tags, no modules, no bundler.** Three things depend
 on this, so please don't "modernize" it without addressing them first:
@@ -106,7 +108,8 @@ tidier module syntax on a prototype like this one.
 
 ## Categories
 
-Categories are data, not code. The shape:
+Categories are data, not code. The two shipped ones are sample data: the city list is incomplete,
+and the plan is to supply the real categories as JSON. The shape:
 
 ```json
 [
@@ -120,13 +123,15 @@ Categories are data, not code. The shape:
 ]
 ```
 
-`canonical` is the base form and should be lowercase. `forms` lists inflected variants that
+`canonical` is the base form and must be lowercase letters (a–ö, spaces and hyphens). List every
+answer you would accept: a valid answer missing from the list earns the player a warning. `forms` lists inflected variants that
 should also be accepted; it may be empty or omitted — and it usually should be, because stem
 matching handles ordinary Finnish case endings on its own. `forms` is for words no prefix rule
 reaches, such as compounds whose first half also inflects
 (*Uusikaupunki* → *Uudessakaupungissa*).
 
-The **admin screen** shows this JSON in an editable textarea and validates it before applying.
+The **admin screen** shows this JSON in an editable textarea and validates it
+before applying (`validateCategories()` in `js/matching.js`).
 Edits take effect immediately for the current session. It is reachable only at
 [`#admin`](#known-limitations) — a raw JSON editor that replaces every category and persists
 nothing is a tool for drafting category data, not something to put in front of a player.
@@ -134,7 +139,7 @@ nothing is a tool for drafting category data, not something to put in front of a
 ## Versioning
 
 The version lives in one place, `js/version.js`, and is shown in the page footer
-(*Versio 0.2.0*). It follows [semantic versioning](https://semver.org); with no public API,
+(*Versio 0.2.1*). It follows [semantic versioning](https://semver.org); with no public API,
 read the positions as:
 
 - **MAJOR** — a rules change, or anything that invalidates how an existing player understands
@@ -163,7 +168,9 @@ bump may still change how it plays.
   reload. There is no backend and nothing is written to disk or `localStorage`.
 - **The admin screen is only at `#admin`.** Add the fragment to the URL to reveal it. This is
   tidiness, not security — it is client-side and harmless either way.
-- **Single device only.** One phone, passed around. No networked or multi-device play.
+- **Single device only, and a laptop for now.** No networked or multi-device play. The page still
+  fits a phone screen, but phones are not tested; notably, the turn timer keeps running if the
+  phone locks.
 - **Speech needs Chrome or Edge**, needs a network connection — Chrome sends audio to Google
   for recognition — and needs a trusted origin. `file://`, `localhost` and the HTTPS deploy
   qualify; plain HTTP does not, and there the microphone is unavailable rather than degraded.
@@ -172,7 +179,6 @@ bump may still change how it plays.
   mis-hearing of *Kemi* or *Oulu*.
 - **Fonts load from Google Fonts**, so every visitor's IP reaches Google. Offline, the page
   falls back to system sans-serif. Nothing else needs the network except speech recognition.
-- **No favicon**, so every page load logs a 404 for `/favicon.ico` in the console.
 
 Most of these are addressed, with trade-offs, in [ROADMAP.md](ROADMAP.md).
 

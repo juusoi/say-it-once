@@ -9,7 +9,7 @@
 // file:// workflow is unaffected. See README.md.
 
 function normalize(w){
-  return w.toLowerCase().trim().replace(/[^a-zäöå\s-]/g,'').trim();
+  return w.toLowerCase().trim().replace(/[^a-zäöå\s-]/g,'').replace(/\s+/g,' ').trim();
 }
 
 function levenshtein(a,b){
@@ -99,5 +99,38 @@ function matchAnswer(raw, answers){
   return best;
 }
 
+// Returns a Finnish error message for the first problem found in category data,
+// or null when it is playable. Categories are hand-written JSON, and a mistake
+// in them shows up as an unfair card rather than as an error, so it has to be
+// caught before a game starts. Lives here rather than in categories.js because
+// "valid" means "matchAnswer can match it", and because that file is only data.
+function validateCategories(data){
+  if(!Array.isArray(data) || data.length === 0) return 'JSONin pitää olla lista, jossa on vähintään yksi kategoria.';
+  for(const cat of data){
+    if(typeof cat?.name !== 'string' || !cat.name.trim()) return 'Jokaisella kategorialla pitää olla nimi ("name").';
+    const where = `Kategoria "${cat.name}":`;
+    if(!Array.isArray(cat.answers) || cat.answers.length === 0) return `${where} "answers" pitää olla lista, jossa on vähintään yksi vastaus.`;
+
+    // Which answer each accepted word belongs to, across canonicals and forms.
+    const owner = new Map();
+    for(const [index, answer] of cat.answers.entries()){
+      if(typeof answer?.canonical !== 'string') return `${where} vastauksesta ${index + 1} puuttuu perusmuoto ("canonical").`;
+      const forms = answer.forms ?? [];
+      if(!Array.isArray(forms) || forms.some(f => typeof f !== 'string')) return `${where} vastauksen "${answer.canonical}" "forms" pitää olla lista tekstejä.`;
+      for(const word of [answer.canonical, ...forms]){
+        const norm = normalize(word);
+        if(!/[a-zäöå]/.test(norm)) return `${where} "${word}" ei sisällä kirjaimia a–ö.`;
+        // Only suggest the normalized form when case and spacing were the whole
+        // problem; "café" would otherwise be "corrected" to "caf".
+        if(norm !== word.toLowerCase().replace(/\s+/g,' ').trim()) return `${where} "${word}" sisältää merkkejä, joita peli ei tunnista. Käytä vain kirjaimia a–ö, välilyöntejä ja yhdysmerkkejä.`;
+        if(norm !== word) return `${where} kirjoita "${word}" muodossa "${norm}".`;
+        if(owner.has(word) && owner.get(word) !== index) return `${where} "${word}" on listalla kahdesti.`;
+        owner.set(word, index);
+      }
+    }
+  }
+  return null;
+}
+
 // No-op in the browser; a real CommonJS module in Node.
-if(typeof module !== 'undefined') module.exports = { normalize, levenshtein, stemOf, matchAnswer };
+if(typeof module !== 'undefined') module.exports = { normalize, levenshtein, stemOf, matchAnswer, validateCategories };

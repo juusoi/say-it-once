@@ -5,7 +5,10 @@
     --cream: #f1e9d2;
     --cream-dim: #c9c0a6;
     --card-yellow: #f4c430;
-    --danger: #b5533c;
+    --danger: #a84a34;
+    /* --danger is a fill; as text on the dark panels it is too dim to read. */
+    --danger-text: #f0967f;
+    --ok: #5fd08a;
     --ice: #7fb3b0;
     --line: rgba(241,233,210,0.12);
   }
@@ -24,13 +27,16 @@
   h1,h2,.display{font-family:'Space Grotesk', sans-serif;}
   .eyebrow{letter-spacing:0.12em;text-transform:uppercase;font-size:12px;color:var(--ice);margin-bottom:6px;}
   .wrap{width:100%;max-width:560px;}
+  /* game.js sets data-screen. Only the game itself uses a laptop's width. */
+  body[data-screen="game-screen"] .wrap{max-width:980px;}
+  :focus-visible{outline:2px solid var(--cream);outline-offset:2px;}
   .title{font-size:28px;font-weight:700;margin:0 0 4px;}
   .subtitle{color:var(--cream-dim);font-size:14px;margin:0 0 28px;}
   .panel{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:24px;margin-bottom:20px;}
   .player-row{display:flex;gap:8px;margin-bottom:10px;}
   select, input[type=text]{
     flex:1; background:var(--surface-2); border:1px solid var(--line); border-radius:10px;
-    padding:10px 12px; color:var(--cream); font-size:15px; font-family:inherit;
+    padding:10px 12px; color:var(--cream); font-size:16px; min-width:0; font-family:inherit;
   }
   select{width:100%;margin-bottom:16px;}
   input[type=text]::placeholder{color:var(--cream-dim);}
@@ -51,32 +57,42 @@
   .btn-primary:disabled{opacity:0.4;cursor:not-allowed;}
   .btn-danger{background:var(--danger);color:var(--cream);}
   .btn-sm{padding:7px 12px;font-size:13px;}
+  .btn-block{width:100%;padding:13px 16px;font-size:15px;}
+  .btn-quiet{background:none;color:var(--cream-dim);margin-top:8px;}
+  .btn-quiet:hover{color:var(--cream);}
   .remove-btn{background:none;color:var(--cream-dim);font-size:18px;padding:6px 10px;}
   .row-between{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;}
   .link-btn{background:none;color:var(--ice);font-size:13px;text-decoration:underline;padding:0;}
 
+  .game-columns{display:grid;gap:20px;align-items:start;}
+  .game-columns .panel{margin-bottom:0;}
+  @media (min-width:860px){ .game-columns{grid-template-columns:minmax(0,1fr) 320px;} }
+  .category-name{font-family:'Space Grotesk', sans-serif;font-size:24px;font-weight:700;line-height:1.25;}
   .game-header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;}
   .round-indicator{font-family:'Space Grotesk', sans-serif;font-size:14px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--ice);}
   .round-banner{display:inline-block;background:rgba(127,179,176,0.16);border:1px solid var(--ice);border-radius:999px;padding:5px 14px;font-family:'Space Grotesk', sans-serif;font-size:13px;font-weight:700;color:var(--ice);margin-bottom:14px;}
   .round-banner.sudden-death{background:rgba(244,196,48,0.16);border-color:var(--card-yellow);color:var(--card-yellow);}
 
-  .stage{text-align:center;position:relative;overflow:hidden;}
+  /* Same height for handoff and turn, so nothing jumps when one becomes the other. */
+  .stage{min-height:484px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:36px 24px;text-align:center;position:relative;overflow:hidden;}
   .stage::before{
     content:""; position:absolute; inset:0;
     background:repeating-conic-gradient(from 0deg, rgba(241,233,210,0.02) 0deg 6deg, transparent 6deg 12deg);
     pointer-events:none; opacity:0.5;
   }
   .turn-label{font-size:12px;letter-spacing:0.1em;text-transform:uppercase;color:var(--cream-dim);}
-  .turn-name{font-size:36px;font-weight:700;margin:6px 0 8px;}
-  .turn-timer{font-size:22px;font-weight:700;color:var(--ice);margin-bottom:10px;}
-  .signal{display:inline-flex;align-items:center;gap:8px;margin-bottom:14px;font-size:13px;font-weight:600;color:var(--cream-dim);}
-  .signal-dot{width:14px;height:14px;border-radius:50%;background:var(--cream-dim);flex:0 0 auto;}
-  .signal.ok .signal-dot{background:#5fd08a;}
+  .turn-name{font-family:'Space Grotesk', sans-serif;font-size:clamp(36px,6vw,56px);font-weight:700;line-height:1.15;margin:6px 0 8px;overflow-wrap:anywhere;}
+  .turn-timer{font-family:'Space Grotesk', sans-serif;font-size:44px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ice);margin-bottom:16px;}
+  .turn-timer.urgent{color:var(--card-yellow);}
+  .last-turn{align-self:stretch;border-top:1px solid var(--line);padding-top:18px;}
+  .signal{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;}
+  .signal-dot{width:14px;height:14px;border-radius:50%;flex:0 0 auto;}
+  .signal.ok .signal-dot{background:var(--ok);}
   .signal.warn .signal-dot{background:var(--card-yellow);}
   .signal.red .signal-dot{background:var(--danger);}
-  .signal.ok .signal-label{color:#5fd08a;}
-  .signal.warn .signal-label{color:var(--card-yellow);}
-  .signal.red .signal-label{color:var(--danger);}
+  .signal.ok{color:var(--ok);}
+  .signal.warn{color:var(--card-yellow);}
+  .signal.red{color:var(--danger-text);}
   .mic-btn{
     width:148px;height:148px;border-radius:50%;background:var(--surface-2);color:var(--cream);
     border:3px solid var(--ice);display:flex;flex-direction:column;align-items:center;
@@ -91,13 +107,11 @@
     0%,100%{box-shadow:0 0 0 0 rgba(244,196,48,0.55);}
     50%{box-shadow:0 0 0 18px rgba(244,196,48,0);}
   }
-  .hint{font-size:13px;color:var(--cream-dim);margin-bottom:18px;}
+  @media (prefers-reduced-motion:reduce){ .mic-btn.listening{animation:none;} }
+  .hint{font-size:14px;color:var(--cream-dim);margin-bottom:18px;}
   .manual-row{display:flex;gap:8px;justify-content:center;margin-bottom:6px;}
   .manual-row input{max-width:220px;}
-  .feedback{min-height:52px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:15px;margin-top:10px;text-align:center;}
-  .feedback.ok{color:var(--ice);}
-  .feedback.warn{color:var(--card-yellow);}
-  .feedback.red{color:var(--danger);}
+  .feedback{font-weight:600;font-size:18px;margin-top:8px;overflow-wrap:anywhere;}
 
   .scoreboard{display:flex;flex-direction:column;gap:10px;}
   .player-card{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--surface-2);border-radius:12px;padding:12px 14px;border:1px solid transparent;}
@@ -106,23 +120,19 @@
      well below AA contrast and made the scoreboard unreadable for those rows. */
   .player-card.eliminated{background:transparent;border-color:var(--line);}
   .player-card.eliminated .p-name{color:var(--cream-dim);font-weight:500;}
-  .p-name{font-weight:600;font-size:14px;}
+  .p-name{font-weight:600;font-size:15px;min-width:0;overflow-wrap:anywhere;}
   .p-meta{display:flex;align-items:center;gap:10px;flex:0 0 auto;}
   .p-warnings{font-size:12px;color:var(--cream-dim);}
   .p-cards{display:flex;gap:4px;}
   .card-chip{width:14px;height:20px;border-radius:3px;border:1px solid var(--line);}
   .card-chip.yellow{background:var(--card-yellow);}
   .card-chip.red{background:var(--danger);}
-  .p-status{font-size:12px;font-weight:600;}
-  .p-status.none{color:var(--cream-dim);}
-  .p-status.yellow{color:var(--card-yellow);}
-  .p-status.red{color:var(--danger);}
 
   .warning{background:rgba(181,83,60,0.15);border:1px solid var(--danger);border-radius:10px;padding:10px 14px;font-size:13px;color:var(--cream);margin-bottom:16px;}
-  .page-footer{text-align:center;font-size:12px;color:var(--cream-dim);letter-spacing:0.05em;margin-top:4px;}
+  .page-footer{text-align:center;font-size:12px;color:var(--cream-dim);letter-spacing:0.05em;margin-top:20px;}
   .limitation{font-size:12px;color:var(--cream-dim);line-height:1.5;margin-top:4px;}
   .winner{text-align:center;font-size:24px;font-weight:700;padding:12px 0 8px;}
-  .winner-reason{text-align:center;font-size:14px;font-weight:600;color:var(--danger);background:rgba(181,83,60,0.14);border:1px solid rgba(181,83,60,0.45);border-radius:10px;padding:10px 14px;margin:8px 0 18px;}
+  .winner-reason{text-align:center;font-size:14px;font-weight:600;color:var(--danger-text);background:rgba(181,83,60,0.14);border:1px solid rgba(181,83,60,0.45);border-radius:10px;padding:10px 14px;margin:8px 0 18px;}
   .results-heading{font-family:'Space Grotesk', sans-serif;font-size:14px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--ice);margin:14px 0 10px;}
   .results-list{display:flex;flex-direction:column;gap:10px;margin-bottom:20px;}
   .result-card{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;}
@@ -137,10 +147,13 @@
   .pause-entry-label{font-size:11px;letter-spacing:0.1em;text-transform:uppercase;color:var(--ice);margin-bottom:6px;font-weight:700;}
   .pause-entry-details{font-size:14px;line-height:1.45;margin-bottom:12px;}
   .pause-msg{font-size:13px;font-weight:600;color:var(--card-yellow);margin:8px 0 10px;}
-  .pause-actions{display:flex;flex-wrap:wrap;gap:8px;}
+  .pause-entry .manual-row{justify-content:flex-start;}
+  .pause-entry .manual-row input{max-width:320px;}
+  .pause-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;}
+  .pause-actions .btn-ghost{background:var(--surface);border:1px solid var(--line);}
   .pause-actions button:disabled{opacity:0.4;cursor:not-allowed;}
   .winner-actions{display:flex;flex-direction:column;gap:10px;}
   .winner-actions button{width:100%;}
   .hidden{display:none !important;}
-  .admin-error{color:var(--danger);font-size:13px;margin-top:8px;min-height:18px;}
-  .admin-ok{color:var(--ice);font-size:13px;margin-top:8px;min-height:18px;}
+  .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+  .form-error{color:var(--danger-text);font-size:13px;margin:10px 0;min-height:18px;}

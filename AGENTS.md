@@ -5,7 +5,8 @@ changing code, tests, CI, or deploy configuration.
 
 ## Overview & language split
 
-`say-it-once` is a single-device party game in Finnish. One phone or laptop is passed around;
+`say-it-once` is a single-device party game in Finnish. Players share one laptop (the target
+for now; phones are not actively supported);
 before every turn a 5-second transition screen announces the next player and round status, and
 then the player has 20 seconds to say (via Web Speech API) or type an answer in the active
 category without repeating an earlier answer. Rounds always complete for every active player
@@ -40,9 +41,13 @@ card), and the game can be paused to rewind or correct recent turns.
    seam so `node:test` can cover it directly. In particular, round progression, full-round
    completion, sudden death, and undo/edit state recomputation live in `js/rules.js`
    (`deriveGameState`, `undoLastEntry`, `editLastEntry`) as a pure replay over turn history.
-5. **Never display previously answered words during active play.** Showing accepted answers
-   mid-game would eliminate the memory challenge of not repeating earlier words. Answered words
-   belong **only** on the end-of-category results screen (`#winner-screen`).
+5. **Never display previously answered words during a turn.** That would eliminate the memory
+   challenge of not repeating earlier words. There are exactly three places an answered word may
+   appear: the 5-second handoff screen (only the turn just taken, so the group can catch a
+   mis-hearing), the pause panel (needed for corrections), and the end-of-category results
+   screen (`#winner-screen`).
+6. **Categories will eventually be supplied as JSON.** `js/categories.js` is sample data, so do
+   not put logic there. Validation lives in `validateCategories()` in `js/matching.js`.
 
 ## Verification commands & traps
 

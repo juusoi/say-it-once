@@ -1,9 +1,9 @@
 // Unit tests for the pure matching logic. No dependencies, no framework:
-//   node --test test/
+//   node --test test/*.test.js
 const test = require('node:test');
 const assert = require('node:assert');
 
-const { normalize, levenshtein, stemOf, matchAnswer } = require('../js/matching.js');
+const { normalize, levenshtein, stemOf, matchAnswer, validateCategories } = require('../js/matching.js');
 const { defaultCategories } = require('../js/categories.js');
 
 const CITIES = defaultCategories()[0].answers;
@@ -19,9 +19,10 @@ test('normalize folds case, trims and strips punctuation', () => {
   assert.equal(normalize('   '), '');
 });
 
-test('normalize keeps spaces and hyphens, which compound answers need', () => {
+test('normalize keeps single spaces and hyphens, which compound answers need', () => {
   assert.equal(normalize('Iso-Britannia'), 'iso-britannia');
-  assert.equal(normalize('  Uusi  Seelanti '), 'uusi  seelanti');
+  assert.equal(normalize('  Uusi  Seelanti '), 'uusi seelanti');
+  assert.equal(normalize('uusi\t\nseelanti'), 'uusi seelanti');
 });
 
 test('levenshtein counts single edits of each kind', () => {
@@ -167,4 +168,59 @@ test('the fuzzy fallback still absorbs one edit on longer names', () => {
 test('a wrong first letter is never a fuzzy match', () => {
   assert.equal(match('kuopiu'), 'kuopio');
   assert.equal(match('tuopio'), null, 'same distance, wrong initial sound');
+});
+
+// ---------------------------------------------------------------------------
+// validateCategories: category data arrives as hand-written JSON, so every
+// mistake that would otherwise surface as an unfair card must be named here.
+// ---------------------------------------------------------------------------
+
+const category = (answers, name = 'Testi') => [{ name, answers }];
+
+test('validateCategories accepts the shipped data and answers without forms', () => {
+  assert.equal(validateCategories(defaultCategories()), null);
+  assert.equal(validateCategories(category([{ canonical: 'iso-britannia' }, { canonical: 'uusi seelanti', forms: [] }])), null);
+});
+
+test('validateCategories rejects anything that is not a list of categories', () => {
+  for(const bad of [null, {}, 'x', [], [null], [{}], [{ name: 'Testi' }], [{ name: ' ', answers: [{ canonical: 'a' }] }]]){
+    assert.equal(typeof validateCategories(bad), 'string', JSON.stringify(bad));
+  }
+});
+
+test('validateCategories rejects a category with no answers', () => {
+  assert.match(validateCategories(category([])), /Testi/);
+});
+
+test('validateCategories rejects malformed answers and forms', () => {
+  for(const bad of [null, 'turku', {}, { canonical: 1 }, { canonical: 'turku', forms: 'turussa' }, { canonical: 'turku', forms: [1] }]){
+    assert.equal(typeof validateCategories(category([bad])), 'string', JSON.stringify(bad));
+  }
+});
+
+test('validateCategories rejects words that matchAnswer could never match', () => {
+  // Input is normalized before comparison but the data is not, so an uppercase
+  // letter or a digit here would card every player who gives the right answer.
+  assert.match(validateCategories(category([{ canonical: 'Turku' }])), /"Turku".*"turku"/);
+  assert.equal(typeof validateCategories(category([{ canonical: '7' }])), 'string');
+  assert.equal(typeof validateCategories(category([{ canonical: '-' }])), 'string');
+  assert.match(validateCategories(category([{ canonical: 'uusi  seelanti' }])), /muodossa "uusi seelanti"/);
+  assert.match(validateCategories(category([{ canonical: 'turku', forms: ['Turussa'] }])), /"Turussa"/);
+});
+
+test('validateCategories never suggests a mangled word', () => {
+  // normalize() drops é and digits, so its output is only a good suggestion
+  // when case and spacing were the whole problem.
+  for(const word of ['café', 'formula 1']){
+    const msg = validateCategories(category([{ canonical: word }]));
+    assert.ok(msg.includes(`"${word}"`), msg);
+    assert.doesNotMatch(msg, /muodossa/);
+  }
+});
+
+test('validateCategories rejects a word claimed by two answers', () => {
+  assert.match(validateCategories(category([{ canonical: 'turku' }, { canonical: 'turku' }])), /"turku"/);
+  assert.match(validateCategories(category([{ canonical: 'turku', forms: ['pori'] }, { canonical: 'pori' }])), /"pori"/);
+  assert.match(validateCategories(category([{ canonical: 'turku', forms: ['x'] }, { canonical: 'pori', forms: ['x'] }])), /"x"/);
+  assert.equal(validateCategories(category([{ canonical: 'turku', forms: ['turku'] }])), null, 'repeating its own word is harmless');
 });

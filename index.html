@@ -3,19 +3,23 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Kategoriapeli — sano älä toista</title>
+<title>Kategoriapeli — sano, älä toista</title>
+<!-- Inline so it needs no extra file and works from file:// too. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎤%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
 <div class="wrap">
+  <header id="intro">
   <div class="eyebrow">Kategoriapeli</div>
   <h1 class="title">Sano vastaus. Älä toista.</h1>
-  <p class="subtitle">Yksi laite kiertää — jokainen puhuu vuorollaan mikkiin. Väärä tai toistettu vastaus, tai ajan loppuminen = varoitus. Kaksi varoitusta ja olet ulos.</p>
+  <p class="subtitle">Sanokaa vuorotellen kategoriaan sopiva vastaus. Väärästä tai toistetusta vastauksesta ja ajan loppumisesta saa varoituksen — kahdella varoituksella putoaa pelistä.</p>
+  </header>
 
   <div id="unsupported-warning" class="warning hidden">
-    Selaimesi ei tue puheentunnistusta (Web Speech API). Käytä Chromea tai Edgeä, tai vastaa käsin tekstikentällä.
+    Selaimesi ei tue puheentunnistusta. Voit pelata kirjoittamalla vastaukset tai avata pelin Chromessa tai Edgessä.
   </div>
 
   <!-- SETUP -->
@@ -33,7 +37,8 @@
     <div class="row-between hidden" id="admin-entry" style="margin-top:20px;">
       <button class="link-btn" onclick="openAdmin()">Muokkaa kategorioita (admin)</button>
     </div>
-    <button class="btn-primary" style="width:100%;" onclick="startGame()">Aloita peli</button>
+    <div class="form-error" id="setup-error" role="alert"></div>
+    <button class="btn-primary btn-block" onclick="startGame()">Aloita peli</button>
   </div>
 
   <!-- ADMIN -->
@@ -41,10 +46,10 @@
     <h2 style="margin-top:0;font-size:16px;">Kategoriat (JSON)</h2>
     <p class="limitation" style="margin-bottom:10px;">
       Rakenne: <code>[{"name": "...", "answers": [{"canonical": "...", "forms": ["taivutusmuoto1", ...]}]}]</code>.
-      Muutokset elävät vain tämän istunnon ajan (ei tallennusta levylle) — max 10 kategoriaa on suositeltu tässä prototyypissä.
+      Kirjoita sanat pienillä kirjaimilla. Muutokset katoavat, kun sivu ladataan uudelleen.
     </p>
     <textarea id="admin-json" aria-label="Kategoriat JSON-muodossa"></textarea>
-    <div class="admin-error" id="admin-error" role="alert"></div>
+    <div class="form-error" id="admin-error" role="alert"></div>
     <div class="row-between" style="margin-top:14px;">
       <button class="btn-ghost" onclick="closeAdmin()">Takaisin</button>
       <button class="btn-primary" onclick="saveAdmin()">Tallenna kategoriat</button>
@@ -54,41 +59,45 @@
   <!-- GAME -->
   <div id="game-screen" class="hidden">
     <div class="game-header">
-      <div class="round-indicator" id="round-indicator">Kierros 1</div>
+      <div>
+        <div class="round-indicator" id="round-indicator">Kierros 1</div>
+        <div class="category-name" id="category-name"></div>
+      </div>
       <button id="pause-btn" class="btn-ghost btn-sm" type="button" onclick="pauseGame()">Tauko</button>
     </div>
 
+    <div class="game-columns">
+    <div class="game-main">
     <div id="transition-stage" class="panel stage hidden">
       <div class="round-banner hidden" id="new-round-banner" role="status" aria-live="polite"></div>
       <div class="turn-label">Seuraavana vuorossa</div>
       <div class="turn-name" id="transition-player-name">—</div>
-      <div class="turn-timer" id="transition-timer" role="timer" aria-label="Siirtymälaskuri">5 s</div>
-      <div class="hint">Anna laite seuraavalle pelaajalle</div>
-      <div class="signal idle" id="transition-signal">
-        <span class="signal-dot" aria-hidden="true"></span>
-        <span class="signal-label" id="transition-signal-label" aria-live="polite">Valmiina</span>
+      <div class="turn-timer" id="transition-timer" role="timer" aria-label="Aikaa vuoron alkuun">5 s</div>
+      <div class="hint">Vuoro alkaa, kun laskuri on nollassa</div>
+      <!-- The previous turn's result. Only here, never on the turn stage: it
+           names the word just said, and the next player has to remember it. -->
+      <div class="last-turn hidden" id="last-turn">
+        <div class="signal" id="signal">
+          <span class="signal-dot" aria-hidden="true"></span>
+          <span id="signal-label"></span>
+        </div>
+        <div class="feedback" id="feedback"></div>
       </div>
-      <div class="feedback" id="transition-feedback" role="status" aria-live="polite"></div>
     </div>
 
     <div id="turn-stage" class="panel stage hidden">
       <div class="turn-label">Vuorossa</div>
       <div class="turn-name" id="current-player-name">—</div>
-      <div class="turn-timer" id="timer" role="timer" aria-label="Aikalaskuri">20 s</div>
-      <div class="signal idle" id="signal">
-        <span class="signal-dot" aria-hidden="true"></span>
-        <span class="signal-label" id="signal-label" aria-live="polite">Valmiina</span>
-      </div>
+      <div class="turn-timer" id="timer" role="timer" aria-label="Vastausaikaa jäljellä">20 s</div>
       <button id="mic-btn" class="mic-btn" type="button" onclick="toggleListening()" aria-label="Käynnistä mikrofoni" aria-pressed="false">
         <span class="mic-icon" aria-hidden="true">🎤</span>
         <span class="mic-state" id="mic-state">Mikrofoni pois</span>
       </button>
-      <div class="hint" id="mic-hint" aria-live="polite">Paina nappia tai pidä välilyöntiä pohjassa</div>
+      <div class="hint" id="mic-hint" aria-live="polite">Paina nappia tai pidä välilyöntiä pohjassa puhuessasi</div>
       <div class="manual-row">
-        <input type="text" id="manual-input" placeholder="...tai kirjoita tähän" aria-label="Kirjoita vastaus">
-        <button class="btn-ghost" onclick="submitManual()">OK</button>
+        <input type="text" id="manual-input" placeholder="…tai kirjoita vastaus" autocomplete="off" aria-label="Kirjoita vastaus">
+        <button class="btn-ghost" onclick="submitManual()">Vastaa</button>
       </div>
-      <div class="feedback" id="feedback" role="status" aria-live="polite"></div>
     </div>
 
     <div id="pause-panel" class="panel pause-panel hidden">
@@ -99,7 +108,7 @@
         <div class="pause-entry-label">Edellinen vuoro</div>
         <div class="pause-entry-details" id="pause-entry-details">Ei vielä pelattuja vuoroja.</div>
         <div class="manual-row hidden" id="pause-override-input-row">
-          <input type="text" id="pause-answer-input" placeholder="Kirjoita hyväksyttävä vastaus" aria-label="Hyväksyttävä vastaus">
+          <input type="text" id="pause-answer-input" placeholder="Mitä pelaaja sanoi?" aria-label="Hyväksyttävä vastaus" autocomplete="off">
         </div>
         <div class="pause-msg hidden" id="pause-entry-message" role="status" aria-live="polite"></div>
         <div class="pause-actions" id="pause-actions">
@@ -111,11 +120,13 @@
       </div>
 
       <p class="limitation" id="pause-rewind-note"></p>
-      <button class="btn-primary" style="width:100%;" type="button" onclick="resumeGame()">Jatka peliä</button>
+      <button id="btn-resume" class="btn-primary btn-block" type="button" onclick="resumeGame()">Jatka peliä</button>
+      <button class="btn-quiet btn-block" type="button" onclick="quitGame()">Lopeta peli</button>
+    </div>
     </div>
 
     <div class="panel scoreboard" id="scoreboard"></div>
-    <p class="limitation" id="game-limitation-note"></p>
+    </div>
   </div>
 
   <div id="winner-screen" class="panel hidden">
@@ -124,10 +135,13 @@
     <div class="results-heading" id="results-heading"></div>
     <div class="results-list" id="results-list"></div>
     <div class="winner-actions">
-      <button class="btn-ghost" type="button" onclick="openPauseFromWinner()">Korjaa / peru vuoroja</button>
       <button class="btn-primary" type="button" onclick="resetGame()">Uusi peli</button>
+      <button class="btn-ghost" type="button" onclick="openPauseFromWinner()">Korjaa viimeisiä vuoroja</button>
     </div>
   </div>
+
+  <!-- Reads the last turn's result to screen readers; must never be hidden. -->
+  <div class="visually-hidden" id="announcer" role="status" aria-live="polite"></div>
 
   <div class="page-footer" id="version-line"></div>
 </div>

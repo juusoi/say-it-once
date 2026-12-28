@@ -17,15 +17,20 @@ history-replay engine (`deriveGameState`), pause/rewind, and warning/card escala
 place with unit tests (`js/matching.js`, `js/rules.js`), and the footer shows the semantic
 version (`js/version.js`).
 
-What's left is dominated by one thing: there are effectively **one and a half categories**.
-That is now the only problem that seriously limits the game.
+What's left is dominated by one thing: the shipped categories are **sample data**. The real
+categories and words will be supplied as JSON; that is now the only problem that seriously limits
+the game.
+
+The target is **one shared laptop with a browser**. Phone-specific work (auto-pause when the
+screen locks, touch hints) is parked until that changes.
 
 ---
 
 ## 1. More categories
 
-**Why first, and now by a wide margin:** this is a party game with one real category in it. *Esimerkki: Pohjoismaat* is a
-five-answer placeholder whose name literally tells you to go fill it in. Nothing else on this
+**Why first, and now by a wide margin:** this is a party game with one real category in it, and that one is
+incomplete (about 40 real cities are missing, and each earns a yellow card). *Pohjoismaat* is a
+five-answer sample. Nothing else on this
 list improves a game night as much as having six good categories to pick from.
 
 It's also pure content — no architecture, no risk, and it can be crowd-sourced from the people
@@ -37,9 +42,12 @@ inflection tables to write. `forms` is now only for words no prefix rule reaches
 
 **Watch out for:** categories where players disagree about what counts. The game gives a yellow
 card for an answer that isn't on the list, so a category with fuzzy boundaries turns into an
-argument with the phone. Large and well-defined beats clever.
+argument with the laptop. Large and well-defined beats clever.
 
 ## 2. Persist category edits
+
+**Decide first:** where the JSON comes from. A file picker works from `file://`; `fetch()` does not
+and would end double-click-to-play. `validateCategories()` is ready for either.
 
 **The problem:** the admin screen is the only way to add a category, and everything it produces
 dies on reload. That makes item 1 above almost impossible to act on — you can't accumulate work.
@@ -109,7 +117,7 @@ trade in item 4 visible in the diff instead of discovered later in a game.
 
 ## 6. A turn timer — **done**
 
-Pure gameplay feel. A 30-second countdown runs the active player's turn and expires into a
+Pure gameplay feel. A countdown (30 seconds at first, now 20) runs the active player's turn and expires into a
 warning, joining "wrong answer" and "already said" as a third way to earn a card.
 
 The card system changed shape to make room for it. Instead of two yellow cards, a player now
@@ -132,9 +140,8 @@ Small gameplay and UX extensions that were deliberately kept out of the initial 
 - **Configurable or optional turn timer.** `TURN_SECONDS` is a constant (`20`) in `js/game.js`.
   A selector on the setup screen (e.g. *15 s*, *20 s*, *30 s*, *Ei aikarajaa*) would let a group
   dial the pressure up for a fast round or turn the clock off for casual play.
-- **Last-seconds countdown urgency.** The timer renders in the same `--ice` colour from `20 s`
-  down to `0 s`. Shifting the timer style (and optionally playing a soft tick) in the final
-  5 seconds lets players feel the deadline without staring at the digits.
+- **Last-seconds countdown urgency** — **done**, visually: the timer turns yellow for the final
+  5 seconds. A soft tick is still an option.
 
 ## 7. Pre-turn transition, full-round completion & pause/rewind — **done**
 
@@ -152,8 +159,8 @@ in `js/rules.js`.
   round receives a red card in that same round, they continue into a sudden-death extra round
   at 1 warning each until at least one player survives a round.
 - **5-second pre-turn transition & 20-second turn timer.** Every turn begins with an
-  unskippable 5-second handoff screen announcing the next player, round status, and cards —
-  while strictly never revealing previously answered words during active play.
+  unskippable 5-second handoff screen announcing the next player, round status, cards and the
+  result of the turn just taken — while never revealing answered words during a turn.
 
 ## 8. Internal cleanups
 
@@ -166,19 +173,10 @@ Not urgent, mostly not user-visible, listed so it isn't rediscovered from scratc
   modules and so does not threaten the `file://` workflow — constraint 1 in the README is
   about `type="module"`, not about `addEventListener`. Low stakes either way (no backend, no
   auth, no cookies, nothing cross-user), which is why it's here and not above.
-- **Add a favicon.** Every page load logs a 404 for `/favicon.ico`, which is noise in a
-  console that TESTING.md asks you to check is clean. Two minutes.
-- Screen switching is hand-rolled in several places; one `showScreen(id)` would replace all of
-  them and would be the natural home for moving focus when a screen changes.
+- `showScreen(id)` switches screens but does not move keyboard focus; it is the natural home for
+  that.
 - Nothing stops two players having the same name. It works — elimination is index-based — but
   the scoreboard is confusing.
-- Admin validation doesn't check that `forms` entries are strings, doesn't reject empty
-  `answers`, and doesn't catch duplicate canonicals.
-- **Stale file-count comments.** `README.md` says "All three files end with a `typeof module`
-  guard" right after naming `matching.js`, `rules.js` and `game.js` (four pure files have the
-  guard; `game.js` does not), and `.containerignore`, `deploy/Caddyfile`, and "Deliberately not
-  planned" below still say "four files" from before `css/`, `js/rules.js` and `js/version.js`
-  were split out.
 
 ---
 
@@ -186,12 +184,12 @@ Not urgent, mostly not user-visible, listed so it isn't rediscovered from scratc
 
 **Multi-device play.** The obvious "next big feature", and I'd argue against it. It means a
 backend, hosting, session management, and a build step — and it would replace the thing that
-makes the game work, which is a group of people looking at each other while one person holds a
-phone. Passing a device around isn't a limitation being worked around; it's the format. If you
+makes the game work, which is a group of people looking at each other around one
+laptop. Sharing a device isn't a limitation being worked around; it's the format. If you
 want this, treat it as a different project rather than an iteration on this one.
 
 **A build system.** No dependencies, no compile step, double-click to play — still literally
-true, and the public deploy didn't cost it. The `Containerfile` copies four files into a Caddy
+true, and the public deploy didn't cost it. The `Containerfile` copies the static files into a Caddy
 image; it is packaging, not a build. The tests run on `node:test` with no `package.json`.
 Nothing above needs this to change, and it's worth more than tidier syntax.
 
