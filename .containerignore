@@ -3,6 +3,7 @@
 .github
 .node-version
 test
+e2e
 deploy/say-it-once.container
 # **/*.md rather than *.md: the latter matches only the repo root, so every doc
 # added under deploy/ would otherwise have to be listed here by hand -- and a

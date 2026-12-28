@@ -49,6 +49,13 @@
 !/.github/workflows/*.yml
 !/deploy/*
 
+# Local Playwright E2E suite (e2e/node_modules, reports, and results stay ignored).
+!/e2e/package.json
+!/e2e/package-lock.json
+!/e2e/playwright.config.mjs
+!/e2e/helpers/*
+!/e2e/tests/*
+
 # Kept out even inside the directories re-included above, since the last
 # match wins. The catch-all already covers anything unlisted; these are the
 # ones worth being explicit about.

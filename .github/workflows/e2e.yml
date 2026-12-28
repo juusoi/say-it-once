@@ -1,0 +1,54 @@
+name: E2E
+
+on:
+  # Runs only when a PR is opened or updated. Deliberately no `push` trigger
+  # and no `workflow_call` from release.yml, so E2E never runs on main after
+  # merge. Keep this job out of branch protection's required status checks so
+  # results appear on the PR without blocking merges.
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Pinned to commit SHAs, not tags -- see the note in ci.yml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+          cache-dependency-path: 'e2e/package-lock.json'
+
+      - name: Install E2E dependencies and Chromium
+        run: |
+          npm --prefix e2e ci
+          npm --prefix e2e exec -- playwright install --with-deps chromium
+
+      - name: Build container and run Playwright acceptance tests
+        run: |
+          trap 'docker rm -f e2e-app >/dev/null 2>&1 || true' EXIT
+          docker build -f Containerfile --build-arg "GIT_SHA=${GITHUB_SHA}" -t say-it-once:e2e .
+          docker run -d --name e2e-app -p 127.0.0.1:8080:8080 say-it-once:e2e
+
+          for _ in $(seq 1 20); do
+            if curl -fsS -o /dev/null http://127.0.0.1:8080/; then break; fi
+            sleep 1
+          done
+          if ! curl -fsS -o /dev/null http://127.0.0.1:8080/; then
+            echo "::error::Container did not become reachable on http://127.0.0.1:8080/."
+            docker logs e2e-app || true
+            exit 1
+          fi
+
+          BASE_URL=http://127.0.0.1:8080 npm --prefix e2e test

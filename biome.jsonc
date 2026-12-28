@@ -3,7 +3,15 @@
   // JSONC rather than JSON so each decision below can say why it was made.
   // Biome reads either.
   "files": {
-    "includes": ["js/**/*.js", "test/**/*.js", "css/**/*.css", "*.jsonc"]
+    "includes": [
+      "js/**/*.js",
+      "test/**/*.js",
+      "css/**/*.css",
+      "*.jsonc",
+      "e2e/playwright.config.mjs",
+      "e2e/helpers/**/*.js",
+      "e2e/tests/**/*.js"
+    ]
   },
 
   // Lint only. Enforcing a formatter would rewrite most of the codebase --

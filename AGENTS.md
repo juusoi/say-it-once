@@ -23,8 +23,12 @@ card), and the game can be paused to rewind or correct recent turns.
 
 ## Hard architectural invariants (do not "modernize")
 
-1. **Zero dependencies, no build step, no `package.json`.** No `package.json`, `node_modules`,
-   bundlers, TypeScript, or test frameworks.
+1. **Zero dependencies, no build step, no root `package.json`.** No root `package.json`,
+   `node_modules`, bundlers, TypeScript, or unit-test frameworks. The only exception is the
+   isolated Playwright acceptance suite under `e2e/` (`e2e/package.json`, excluded from
+   `Containerfile` via `.containerignore`), which never touches the served app and runs on PRs
+   only as a non-blocking check in `.github/workflows/e2e.yml` (never merge it into `ci.yml` or
+   add `push` triggers to `main`).
 2. **Must work when opened directly from disk (`file://`).**
    - Never convert `<script>` tags to `type="module"` (CORS-blocked on `file://`).
    - Never load category data via `fetch()` (CORS-blocked on `file://`); it lives in
@@ -60,6 +64,7 @@ node --check js/categories.js
 node --check js/version.js
 node --check js/game.js
 npx --yes @biomejs/biome@2.5.13 ci --error-on-warnings .  # 3. lint (pinned binary, no install)
+cd e2e && npm test                                        # 4. Playwright E2E acceptance suite (local)
 ```
 
 - **Use `node --test test/*.test.js`, never `node --test test/`.** Passing the directory fails
