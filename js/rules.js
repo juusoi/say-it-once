@@ -79,7 +79,8 @@ function rankPlayers(list){
 //     outcome: 'ok' | 'invalid' | 'duplicate' | 'timeout',
 //     raw: 'helsingissä',      // spoken/typed text, or null for timeout
 //     canonical: 'helsinki',   // non-null only when outcome === 'ok'
-//     reasonPrefix: '...'      // Finnish reason prefix when outcome !== 'ok'
+//     reasonPrefix: '...',     // Finnish reason prefix when outcome !== 'ok'
+//     override: false          // true when accepted via moderator override (off-list)
 //   }
 function deriveGameState(playerNames, history, totalCategoryAnswers){
   const players = playerNames.map(name => ({
@@ -90,6 +91,10 @@ function deriveGameState(playerNames, history, totalCategoryAnswers){
     answers: []
   }));
   const usedAnswers = new Set();
+  // Track listed category answers separately from moderator overrides so
+  // off-list overrides still block duplicates without prematurely exhausting
+  // the category list.
+  const listedUsedAnswers = new Set();
   let eliminationOrder = 0;
   let round = 1;
   let suddenDeath = false;
@@ -112,9 +117,10 @@ function deriveGameState(playerNames, history, totalCategoryAnswers){
     if(entry.outcome === 'ok'){
       if(entry.canonical){
         usedAnswers.add(entry.canonical);
+        if(!entry.override) listedUsedAnswers.add(entry.canonical);
         player.answers.push(entry.canonical);
       }
-      if(typeof totalCategoryAnswers === 'number' && totalCategoryAnswers > 0 && usedAnswers.size >= totalCategoryAnswers){
+      if(typeof totalCategoryAnswers === 'number' && totalCategoryAnswers > 0 && listedUsedAnswers.size >= totalCategoryAnswers){
         gameOver = true;
         endReason = 'all_answered';
         lastEliminationReasons = [];

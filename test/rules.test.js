@@ -336,3 +336,23 @@ test('multi-step undo from a finished game reopens the game and reinstates elimi
   assert.equal(reopened.players[0].warnings, 1);
   assert.equal(reopened.usedAnswers.has('turku'), false);
 });
+
+test('deriveGameState excludes moderator overrides from category exhaustion count but keeps them in usedAnswers', () => {
+  const history = [
+    { round: 1, playerIndex: 0, outcome: 'ok', raw: 'Ahvenanmaa', canonical: 'ahvenanmaa', reasonPrefix: null, override: true },
+    { round: 1, playerIndex: 1, outcome: 'ok', raw: 'helsinki', canonical: 'helsinki', reasonPrefix: null }
+  ];
+  // Category has 2 listed answers: 1 override + 1 listed answer must NOT end the game.
+  const mid = deriveGameState(['Anna', 'Mikko'], history, 2);
+  assert.equal(mid.gameOver, false, 'override answer should not count toward listed category exhaustion');
+  assert.equal(mid.usedAnswers.has('ahvenanmaa'), true, 'override answer stays in usedAnswers for duplicate checks');
+  assert.equal(mid.usedAnswers.has('helsinki'), true);
+
+  // Saying the 2nd listed answer exhausts the category and ends the game.
+  const end = deriveGameState(['Anna', 'Mikko'], [
+    ...history,
+    { round: 2, playerIndex: 0, outcome: 'ok', raw: 'turku', canonical: 'turku', reasonPrefix: null }
+  ], 2);
+  assert.equal(end.gameOver, true);
+  assert.equal(end.endReason, 'all_answered');
+});

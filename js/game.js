@@ -15,8 +15,11 @@ let phaseTimer = null;
 let rewindsInPause = 0;
 let historyModifiedInPause = false;
 let pendingOverrideText = null;
+let lastSyncedPauseEntry = null;
 let recognizer = null;
 let spaceHolding = false;
+let spacePhysicallyDown = false;
+let lastAnswerWasTyped = false;
 let micOffTonePlayed = false;
 let micScored = false;
 // Bumped every time a turn or transition begins/ends. A speech result captured
@@ -66,6 +69,18 @@ document.getElementById('manual-input').addEventListener('keydown', (e) => {
 
 document.getElementById('pause-answer-input').addEventListener('keydown', (e) => {
   if(e.key === 'Enter') markLastEntryOk();
+});
+
+// Clear any pending moderator override as soon as the input text changes so
+// "Hyväksy silti" can never submit stale text from an earlier attempt.
+document.getElementById('pause-answer-input').addEventListener('input', () => {
+  if(pendingOverrideText !== null){
+    pendingOverrideText = null;
+    document.getElementById('btn-override-ok').classList.add('hidden');
+    const msgEl = document.getElementById('pause-entry-message');
+    msgEl.textContent = '';
+    msgEl.classList.add('hidden');
+  }
 });
 
 // The version is a single constant in js/version.js, shown in the footer so it
@@ -120,6 +135,9 @@ function startGame(){
   rewindsInPause = 0;
   historyModifiedInPause = false;
   pendingOverrideText = null;
+  lastSyncedPauseEntry = null;
+  spacePhysicallyDown = false;
+  lastAnswerWasTyped = false;
   syncDerivedState();
   document.getElementById('setup-screen').classList.add('hidden');
   document.getElementById('game-screen').classList.remove('hidden');
@@ -143,6 +161,9 @@ function resetGame(){
   playerNames = [];
   gameState = null;
   pendingOverrideText = null;
+  lastSyncedPauseEntry = null;
+  spacePhysicallyDown = false;
+  lastAnswerWasTyped = false;
   document.getElementById('manual-input').value = '';
   clearFeedback();
   showSignal('idle');
@@ -242,6 +263,7 @@ function toggleListening(){
 function startListening(viaSpace){
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if(!SR || phase !== 'turn' || !gameState || gameState.gameOver) return;
+  lastAnswerWasTyped = false;
   // The mic press is a user gesture, so it is where the AudioContext is
   // allowed to be created or resumed. Browsers block autoplay otherwise.
   ensureAudio();
@@ -333,38 +355,46 @@ function isTypingTarget(el){
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
 }
 
-function isTurnPhaseActive(){
-  return phase === 'turn'
+function isActivePlayPhase(){
+  return (phase === 'transition' || phase === 'turn')
     && gameState !== null
     && !gameState.gameOver
     && !document.getElementById('game-screen').classList.contains('hidden');
 }
 
-// Push-to-talk with spacebar hold is active ONLY during an active turn (never
-// during transition or pause). Ignored when typing in an input so multi-word
-// manual answers still accept spaces.
+// Push-to-talk with spacebar hold opens the mic only during an active turn
+// (never during transition or pause). Holding Space slightly before the
+// transition finishes is tracked via `spacePhysicallyDown` so the mic opens as
+// soon as the turn begins, while ignoring key repeats. Ignored when typing in
+// an input so multi-word manual answers still accept spaces.
 document.addEventListener('keydown', (e) => {
   if(e.code !== 'Space') return;
-  if(!isTurnPhaseActive() || isTypingTarget(e.target)) return;
+  if(!isActivePlayPhase() || isTypingTarget(e.target)) return;
   if(e.ctrlKey || e.metaKey || e.altKey) return;
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if(!SR) return;
   // Prevent page scrolling and prevent Space from triggering a synthetic click
   // if the mic button happens to have focus.
   e.preventDefault();
-  if(e.repeat || spaceHolding) return;
-  spaceHolding = true;
-  startListening(true);
+  if(spacePhysicallyDown) return;
+  spacePhysicallyDown = true;
+  if(phase === 'turn' && !spaceHolding){
+    spaceHolding = true;
+    startListening(true);
+  }
 });
 
 document.addEventListener('keyup', (e) => {
-  if(e.code !== 'Space' || !spaceHolding) return;
+  if(e.code !== 'Space') return;
+  spacePhysicallyDown = false;
+  if(!spaceHolding) return;
   e.preventDefault();
   spaceHolding = false;
   finishListening();
 });
 
 window.addEventListener('blur', () => {
+  spacePhysicallyDown = false;
   if(!spaceHolding) return;
   spaceHolding = false;
   finishListening();
@@ -374,6 +404,7 @@ function submitManual(){
   if(phase !== 'turn') return;
   const input = document.getElementById('manual-input');
   if(!input.value.trim()) return;
+  lastAnswerWasTyped = true;
   // A typed answer is submitted by the same click/keypress gesture the mic
   // uses, so unlock audio here too.
   ensureAudio();
@@ -578,12 +609,25 @@ function startTurn(durationMs){
   phase = 'turn';
   turnId += 1;
   showGameStage('turn');
+  showSignal('idle');
   document.getElementById('current-player-name').textContent =
     gameState.players[gameState.currentIndex].name;
   renderScoreboard();
 
   const ms = durationMs !== undefined ? durationMs : TURN_SECONDS * 1000;
   runPhaseTimer(ms, 'timer', () => handleTimeout());
+
+  // If the turn already expired (e.g. resumed after deadline), do not open the
+  // mic or move focus.
+  if(phase !== 'turn') return;
+
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(spacePhysicallyDown && SR && !isTypingTarget(document.activeElement)){
+    spaceHolding = true;
+    startListening(true);
+  } else if(lastAnswerWasTyped || !SR){
+    document.getElementById('manual-input').focus();
+  }
 }
 
 function runPhaseTimer(durationMs, timerElId, onExpire){
@@ -638,12 +682,14 @@ function pauseGame(){
   remainingMs = Math.max(0, phaseDeadline - Date.now());
   clearTimer();
   stopListening();
+  spacePhysicallyDown = false;
   turnId += 1;
   pausedFromPhase = phase;
   phase = 'paused';
   rewindsInPause = 0;
   historyModifiedInPause = false;
   pendingOverrideText = null;
+  lastSyncedPauseEntry = null;
   document.getElementById('pause-answer-input').value = '';
   showGameStage('paused');
   renderPausePanel();
@@ -653,11 +699,13 @@ function openPauseFromWinner(){
   if(!gameState) return;
   clearTimer();
   stopListening();
+  spacePhysicallyDown = false;
   pausedFromPhase = 'winner';
   phase = 'paused';
   rewindsInPause = 0;
   historyModifiedInPause = false;
   pendingOverrideText = null;
+  lastSyncedPauseEntry = null;
   document.getElementById('pause-answer-input').value = '';
   document.getElementById('winner-screen').classList.add('hidden');
   document.getElementById('game-screen').classList.remove('hidden');
@@ -686,8 +734,10 @@ function resumeGame(){
     if(remainingMs <= 0) startTurn();
     else startTransition(remainingMs);
   } else if(pausedFromPhase === 'turn'){
-    if(remainingMs <= 0) handleTimeout();
-    else startTurn(remainingMs);
+    // Even if remainingMs is 0 (e.g. paused after the deadline before the next
+    // timer tick), enter 'turn' via startTurn(0) so handleTimeout() runs rather
+    // than returning early while phase is still 'paused'.
+    startTurn(Math.max(0, remainingMs));
   }
 }
 
@@ -724,6 +774,7 @@ function renderPausePanel(messageText){
   const inputRow = document.getElementById('pause-override-input-row');
 
   if(!last){
+    lastSyncedPauseEntry = null;
     detailsEl.textContent = 'Ei vielä pelattuja vuoroja.';
     undoBtn.disabled = true;
     markOkBtn.classList.add('hidden');
@@ -731,6 +782,10 @@ function renderPausePanel(messageText){
     markWrongBtn.classList.add('hidden');
     inputRow.classList.add('hidden');
   } else {
+    if(last !== lastSyncedPauseEntry){
+      lastSyncedPauseEntry = last;
+      document.getElementById('pause-answer-input').value = last.raw ? last.raw : '';
+    }
     detailsEl.textContent = describeEntry(last);
     undoBtn.disabled = rewindsInPause >= maxRewinds();
     if(last.outcome === 'ok'){
@@ -741,7 +796,7 @@ function renderPausePanel(messageText){
     } else {
       markOkBtn.classList.remove('hidden');
       markWrongBtn.classList.add('hidden');
-      inputRow.classList.toggle('hidden', Boolean(last.raw));
+      inputRow.classList.remove('hidden');
       overrideBtn.classList.toggle('hidden', pendingOverrideText === null);
     }
   }
@@ -782,7 +837,7 @@ function markLastEntryOk(){
   const last = history[history.length - 1];
   if(last.outcome === 'ok') return;
 
-  const candidate = last.raw ? last.raw : document.getElementById('pause-answer-input').value.trim();
+  const candidate = document.getElementById('pause-answer-input').value.trim();
   if(!candidate){
     renderPausePanel('Kirjoita ensin hyväksyttävä vastaus yllä olevaan kenttään.');
     return;
@@ -801,7 +856,8 @@ function markLastEntryOk(){
       outcome: 'ok',
       raw: candidate,
       canonical: matched,
-      reasonPrefix: null
+      reasonPrefix: null,
+      override: false
     });
     historyModifiedInPause = true;
     pendingOverrideText = null;
@@ -842,7 +898,8 @@ function overrideLastEntryOk(){
     outcome: 'ok',
     raw,
     canonical: norm,
-    reasonPrefix: null
+    reasonPrefix: null,
+    override: true
   });
   historyModifiedInPause = true;
   pendingOverrideText = null;
@@ -859,7 +916,8 @@ function markLastEntryWrong(){
   history = editLastEntry(history, {
     outcome: 'invalid',
     canonical: null,
-    reasonPrefix: `"${label}" merkittiin vääräksi!`
+    reasonPrefix: `"${label}" merkittiin vääräksi!`,
+    override: false
   });
   historyModifiedInPause = true;
   pendingOverrideText = null;
@@ -876,15 +934,16 @@ function signal(kind){
 }
 
 function showSignal(kind){
-  const el = document.getElementById('signal');
-  el.className = 'signal ' + kind;
   const labels = {
     idle: 'Valmiina',
     ok: 'Oikein',
     warn: 'Keltainen kortti',
     red: 'Punainen kortti — pois pelistä'
   };
-  document.getElementById('signal-label').textContent = labels[kind];
+  for(const [elId, labelId] of [['signal', 'signal-label'], ['transition-signal', 'transition-signal-label']]){
+    document.getElementById(elId).className = 'signal ' + kind;
+    document.getElementById(labelId).textContent = labels[kind];
+  }
 }
 
 // Create or resume the AudioContext. Must be reached from a user gesture
