@@ -26,8 +26,7 @@ card), and the game can be paused to rewind or correct recent turns.
 1. **Zero dependencies, no build step, no `package.json`.** No `package.json`, `node_modules`,
    bundlers, TypeScript, or test frameworks.
 2. **Must work when opened directly from disk (`file://`).**
-   - Never convert `<script>` tags to `type="module"` (CORS-blocked on `file://`, and breaks
-     inline `onclick=` handlers that resolve against global scope).
+   - Never convert `<script>` tags to `type="module"` (CORS-blocked on `file://`).
    - Never load category data via `fetch()` (CORS-blocked on `file://`); it lives in
      `js/categories.js` as a plain script.
 3. **Strict script load order at the end of `<body>` (no `defer`, no `async`):**
@@ -65,10 +64,9 @@ npx --yes @biomejs/biome@2.5.13 ci --error-on-warnings .  # 3. lint (pinned bina
 
 - **Use `node --test test/*.test.js`, never `node --test test/`.** Passing the directory fails
   because Node resolves `test/` as a module entry point.
-- **Never run `biome lint --write` or enable Biome's formatter.** `js/game.js` defines global
-  functions called by inline `onclick=` attributes in `index.html`; Biome cannot see HTML
-  references and would delete those handlers under `noUnusedVariables` + `--write`. Read
-  `biome.jsonc` before changing any lint rule.
+- **Never run `biome lint --write` or enable Biome's formatter.** Read `biome.jsonc` before
+  changing any lint rule. (Buttons are wired with `addEventListener` so `noUnusedVariables` is
+  on for `js/game.js` too.)
 - **Adding a new `js/*.js` file requires updating two places:**
   1. `index.html` (`<script src="...">` in dependency order before `js/game.js`)
   2. `README.md` / `TESTING.md` project structure and script lists

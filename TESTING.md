@@ -49,10 +49,8 @@ expand `css/styles.css` to several times its length, for no defect caught. `biom
 why, and says why three rules are disabled — read it before turning any of them back on, because
 two of the three protect behaviour the smoke test below checks.
 
-One trap worth knowing: **never run `biome lint --write` on `js/game.js`.** Every button uses
-an inline `onclick=`, which Biome does not parse, so it reports `startGame`, `resetGame`,
-`openAdmin`, `saveAdmin`, `toggleListening` and the other handlers as unused — and marks them
-fixable. `--write` would delete them all and break every button. The rule is disabled for that one file.
+Buttons are wired via `addEventListener` in `js/game.js`, so `noUnusedVariables` is enabled
+there as well; still avoid blind `biome lint --write` without reviewing the diff.
 
 `actionlint` lints the workflow files and shellchecks their embedded `run:` scripts. It has
 already earned its place here once, catching a `grep -q … && exit 1` that would have failed

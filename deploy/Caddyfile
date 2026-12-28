@@ -4,6 +4,12 @@
 # Application-level headers live here rather than in the host Caddyfile so
 # they ship and roll back together with the code they describe.
 
+# Disable Caddy's local admin API inside the container; config is static and
+# read-only, so nothing needs to mutate it at runtime.
+{
+	admin off
+}
+
 :8080 {
 	root * /srv
 	file_server
@@ -15,18 +21,12 @@
 		# a stale js/game.js would.
 		Cache-Control "no-cache"
 
-		# script-src needs 'unsafe-inline' for the inline onclick= attributes,
-		# which makes this weak against XSS. Acceptable here and stated rather
-		# than pretended away: no backend, no auth, no cookies, nothing
-		# cross-user, and player names already render via textContent.
-		# Converting the handlers to addEventListener would let this drop to
-		# 'self' -- see ROADMAP.md.
-		#
-		# style-src 'unsafe-inline' covers the inline style="" attributes.
+		# Inline event handlers and inline style= attributes have been removed,
+		# so both script-src and style-src stay free of 'unsafe-inline'.
 		# Do not tighten connect-src to 'none' or add a Permissions-Policy
 		# without testing the microphone afterwards: shipping a header that
 		# silently disables speech recognition is the obvious self-own here.
-		Content-Security-Policy "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "no-referrer"

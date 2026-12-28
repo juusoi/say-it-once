@@ -24,35 +24,35 @@
 
   <!-- SETUP -->
   <div id="setup-screen" class="panel">
-    <h2 style="margin-top:0;font-size:16px;">Kategoria</h2>
+    <h2 class="section-heading first">Kategoria</h2>
     <select id="category-select" aria-label="Kategoria"></select>
 
-    <h2 style="font-size:16px;">Pelaajat</h2>
+    <h2 class="section-heading">Pelaajat</h2>
     <div id="player-inputs"></div>
-    <button class="btn-ghost" onclick="addPlayerInput()">+ Lisää pelaaja</button>
+    <button id="btn-add-player" class="btn-ghost" type="button">+ Lisää pelaaja</button>
 
     <!-- Shown only when the page is loaded with #admin. The editor replaces
          every category and persists nothing, so it is a tool for drafting
          category data, not something to put in front of a player. -->
-    <div class="row-between hidden" id="admin-entry" style="margin-top:20px;">
-      <button class="link-btn" onclick="openAdmin()">Muokkaa kategorioita (admin)</button>
+    <div class="row-between hidden admin-entry" id="admin-entry">
+      <button id="btn-open-admin" class="link-btn" type="button">Muokkaa kategorioita (admin)</button>
     </div>
     <div class="form-error" id="setup-error" role="alert"></div>
-    <button class="btn-primary btn-block" onclick="startGame()">Aloita peli</button>
+    <button id="btn-start-game" class="btn-primary btn-block" type="button">Aloita peli</button>
   </div>
 
   <!-- ADMIN -->
   <div id="admin-screen" class="panel hidden">
-    <h2 style="margin-top:0;font-size:16px;">Kategoriat (JSON)</h2>
-    <p class="limitation" style="margin-bottom:10px;">
+    <h2 class="section-heading first">Kategoriat (JSON)</h2>
+    <p class="limitation admin-hint">
       Rakenne: <code>[{"name": "...", "answers": [{"canonical": "...", "forms": ["taivutusmuoto1", ...]}]}]</code>.
       Kirjoita sanat pienillä kirjaimilla. Muutokset katoavat, kun sivu ladataan uudelleen.
     </p>
     <textarea id="admin-json" aria-label="Kategoriat JSON-muodossa"></textarea>
     <div class="form-error" id="admin-error" role="alert"></div>
-    <div class="row-between" style="margin-top:14px;">
-      <button class="btn-ghost" onclick="closeAdmin()">Takaisin</button>
-      <button class="btn-primary" onclick="saveAdmin()">Tallenna kategoriat</button>
+    <div class="row-between admin-actions">
+      <button id="btn-close-admin" class="btn-ghost" type="button">Takaisin</button>
+      <button id="btn-save-admin" class="btn-primary" type="button">Tallenna kategoriat</button>
     </div>
   </div>
 
@@ -63,7 +63,7 @@
         <div class="round-indicator" id="round-indicator">Kierros 1</div>
         <div class="category-name" id="category-name"></div>
       </div>
-      <button id="pause-btn" class="btn-ghost btn-sm" type="button" onclick="pauseGame()">Tauko</button>
+      <button id="pause-btn" class="btn-ghost btn-sm" type="button">Tauko</button>
     </div>
 
     <div class="game-columns">
@@ -89,14 +89,14 @@
       <div class="turn-label">Vuorossa</div>
       <div class="turn-name" id="current-player-name">—</div>
       <div class="turn-timer" id="timer" role="timer" aria-label="Vastausaikaa jäljellä">20 s</div>
-      <button id="mic-btn" class="mic-btn" type="button" onclick="toggleListening()" aria-label="Käynnistä mikrofoni" aria-pressed="false">
+      <button id="mic-btn" class="mic-btn" type="button" aria-label="Käynnistä mikrofoni" aria-pressed="false">
         <span class="mic-icon" aria-hidden="true">🎤</span>
         <span class="mic-state" id="mic-state">Mikrofoni pois</span>
       </button>
       <div class="hint" id="mic-hint" aria-live="polite">Paina nappia tai pidä välilyöntiä pohjassa puhuessasi</div>
       <div class="manual-row">
         <input type="text" id="manual-input" placeholder="…tai kirjoita vastaus" autocomplete="off" aria-label="Kirjoita vastaus">
-        <button class="btn-ghost" onclick="submitManual()">Vastaa</button>
+        <button id="btn-submit-manual" class="btn-ghost" type="button">Vastaa</button>
       </div>
     </div>
 
@@ -112,16 +112,16 @@
         </div>
         <div class="pause-msg hidden" id="pause-entry-message" role="status" aria-live="polite"></div>
         <div class="pause-actions" id="pause-actions">
-          <button id="btn-undo-turn" class="btn-ghost" type="button" onclick="undoTurnFromPause()">Peru vuoro</button>
-          <button id="btn-mark-ok" class="btn-ghost hidden" type="button" onclick="markLastEntryOk()">Merkitse oikeaksi</button>
-          <button id="btn-override-ok" class="btn-primary hidden" type="button" onclick="overrideLastEntryOk()">Hyväksy silti</button>
-          <button id="btn-mark-wrong" class="btn-danger hidden" type="button" onclick="markLastEntryWrong()">Merkitse vääräksi</button>
+          <button id="btn-undo-turn" class="btn-ghost" type="button">Peru vuoro</button>
+          <button id="btn-mark-ok" class="btn-ghost hidden" type="button">Merkitse oikeaksi</button>
+          <button id="btn-override-ok" class="btn-primary hidden" type="button">Hyväksy silti</button>
+          <button id="btn-mark-wrong" class="btn-danger hidden" type="button">Merkitse vääräksi</button>
         </div>
       </div>
 
       <p class="limitation" id="pause-rewind-note"></p>
-      <button id="btn-resume" class="btn-primary btn-block" type="button" onclick="resumeGame()">Jatka peliä</button>
-      <button id="btn-quit" class="btn-quiet btn-block" type="button" onclick="quitGame()">Lopeta peli</button>
+      <button id="btn-resume" class="btn-primary btn-block" type="button">Jatka peliä</button>
+      <button id="btn-quit" class="btn-quiet btn-block" type="button">Lopeta peli</button>
     </div>
     </div>
 
@@ -135,8 +135,8 @@
     <div class="results-heading" id="results-heading"></div>
     <div class="results-list" id="results-list"></div>
     <div class="winner-actions">
-      <button class="btn-primary" type="button" onclick="resetGame()">Uusi peli</button>
-      <button class="btn-ghost" type="button" onclick="openPauseFromWinner()">Korjaa viimeisiä vuoroja</button>
+      <button id="btn-new-game" class="btn-primary" type="button">Uusi peli</button>
+      <button id="btn-pause-from-winner" class="btn-ghost" type="button">Korjaa viimeisiä vuoroja</button>
     </div>
   </div>
 
@@ -146,8 +146,8 @@
   <div class="page-footer" id="version-line"></div>
 </div>
 <!-- Plain classic scripts, loaded in this order and kept at the end of <body>.
-     Do not convert to type="module" or add defer: the inline onclick= handlers
-     need global scope, and game.js runs top-level code that needs matching.js,
+     Do not convert to type="module" or add defer: ES modules are CORS-blocked
+     on file://, and game.js runs top-level code that needs matching.js,
      rules.js, categories.js, version.js and the parsed DOM. See README.md. -->
 <script src="js/matching.js"></script>
 <script src="js/rules.js"></script>
