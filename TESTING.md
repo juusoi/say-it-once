@@ -14,7 +14,9 @@ node --test test/*.test.js
 
 Note the glob. `node --test test/` **fails** — Node resolves the directory as a module.
 
-- `test/matching.test.js` — `normalize`, `levenshtein`, `stemOf` and `matchAnswer`. The
+- `test/matching.test.js` — `normalize`, `levenshtein`, `stemOf`, `matchAnswer` and
+  `validateCategories` (every mistake in hand-written category JSON that would card a player
+  unfairly). The
   load-bearing case is the sweep over all 72 cities in the form a Finnish speaker actually
   says, guarded by a second test that the corpus still matches the city list, so adding a city
   can't silently skip the sweep.
@@ -45,15 +47,15 @@ any of them back on, because two of the three protect behaviour the smoke test b
 
 One trap worth knowing: **never run `biome lint --write` on `js/game.js`.** Every button uses
 an inline `onclick=`, which Biome does not parse, so it reports `startGame`, `resetGame`,
-`openAdmin`, `saveAdmin` and `toggleListening` as unused — and marks them fixable. `--write`
-would delete all five and break every button. The rule is disabled for that one file.
+`openAdmin`, `saveAdmin`, `toggleListening` and the other handlers as unused — and marks them
+fixable. `--write` would delete them all and break every button. The rule is disabled for that one file.
 
 `actionlint` lints the workflow files and shellchecks their embedded `run:` scripts. It has
 already earned its place here once, catching a `grep -q … && exit 1` that would have failed
 CI on its own success path.
 
 CI runs all of the above on every pull request, plus `node --check` on each script, an image
-build (which runs `caddy validate`), and a check that the container serves all five files with
+build (which runs `caddy validate`), and a check that the container serves every file with
 the expected headers.
 
 ## Running it
@@ -103,8 +105,8 @@ existing is what makes turn advance and elimination observable.
 - In a browser without speech support (Firefox), the warning banner appears **on this screen**,
   before starting a game — not only after.
 - *"+ Lisää pelaaja"* adds a row; the `✕` removes the row it belongs to, not a different one.
-- Starting with fewer than two named players is refused.
-- The footer shows *Versio 0.2.0* (the `APP_VERSION` in `js/version.js`), and it stays visible on
+- Starting with fewer than two named players is refused with a message above *Aloita peli*.
+- The footer shows *Versio 0.2.1* (the `APP_VERSION` in `js/version.js`), and it stays visible on
   every screen — setup, game and winner.
 
 ### 2. The three answer paths — the core of the game
@@ -123,22 +125,24 @@ text input isolates game logic from STT noise; speech gets tested separately in 
 | `salaatti` | Invalid → warning 🟨 | Shares the stem `sal` with *salo*, but `aatti` is not a case ending |
 | `poro` | Invalid → warning 🟨 | Was accepted as *pori* before the fuzzy threshold was tightened |
 
-The "stays visible" column is the whole point. Feedback was previously set and wiped in the
-same tick, so **every** message was invisible. If you see a message flash and vanish, that
-regression is back.
+"Stays visible" means for the whole 5-second handoff screen. Feedback was once set and wiped in
+the same tick, so **every** message was invisible; if a message flashes and vanishes, that
+regression is back. The opposite matters just as much: when the next turn starts, the message and
+the word in it must be **gone**.
 
 ### 3. Cards, escalation, elimination, winner
 
 - Each warning fills one chip on that player's scoreboard row, and the row's text count goes
-  from *0 varoitusta* to *1 varoitus* to *2 varoitusta*.
+  from *0 varoitusta* to *1 varoitus*.
 - The first warning is a yellow card 🟨; the second is a red card 🟥 and eliminates the player.
-- The eliminated row dims to muted text (not a washed-out low-contrast row) and is labelled
-  *🟥 Punainen — pois pelistä*.
+- The eliminated row dims to muted text (not a washed-out low-contrast row) and its count is
+  replaced by *Punainen kortti* until the round ends, then *Pois pelistä*.
 - Turn order skips eliminated players on subsequent rounds.
 - **Full-round completion:** in a 2- or 3-player game, if an earlier player in the round gets a
   red card, the remaining active players still get their turn before the round ends.
 - **All-red sudden death:** if every active player in a round gets a red card in that same
-  round, none of them are eliminated yet — a *Jatkokierros* begins with those players at 1
+  round, none of them are eliminated yet — no message or scoreboard row says *pois pelistä*
+  at any point in that round, and a *Jatkokierros* begins with those players at 1
   warning each until at least one player survives a round.
 - Last player standing at the end of a round triggers the winner screen **and stops the timer**;
   *Uusi peli* returns to setup with no stale feedback message left over.
@@ -150,10 +154,11 @@ regression is back.
 ### 4. Pre-turn transition, 20 s timer, pause & rewind
 
 - Before every turn, the **5-second transition screen** counts down to 0 (no skip button),
-  showing the next player's name, round indicator, yellow/red cards on the scoreboard (and
-  **never** previously answered words), plus a *Kierros N alkaa!* banner at the start of each
-  round (or *Jatkokierros — Kierros N alkaa!* on sudden death).
-- When the transition finishes, the active turn starts with a **20 s** countdown and ticks down.
+  showing the next player's name, round indicator, yellow/red cards on the scoreboard (and,
+  of the answered words, **only** the one just said), plus a *Kierros N alkaa!* banner at the start of each
+  round (or *Kaikki saivat punaisen kortin — jatkokierros alkaa!* on sudden death).
+- When the transition finishes, the active turn starts with a **20 s** countdown, which turns
+  yellow for the last 5 seconds.
 - Let it reach 0 without answering: feedback reads *Aika loppui! 🟨 Keltainen kortti.*, the
   yellow light and tone fire, and the game moves to the 5-second transition for the next player.
 - Time out the **same** player twice (or time out once and give them one bad answer): the second
@@ -164,22 +169,24 @@ regression is back.
 - **Pause / resume:** tap *Tauko* during either the 5 s transition or the 20 s active turn. The
   timer freezes, the mic stops, Spacebar push-to-talk is blocked, and `#pause-panel` opens.
   Tap *Jatka peliä* to resume from the exact remaining time.
-- **Undo & edit from pause:** from `#pause-panel` (or *Korjaa / peru vuoroja* on the winner
+- **Undo & edit from pause:** from `#pause-panel` (or *Korjaa viimeisiä vuoroja* on the winner
   screen), test *Peru vuoro* (repeatable across turns up to 2 rounds), *Merkitse oikeaksi*
   (auto-match + duplicate check, plus *Hyväksy silti* moderator override for words outside the
   category list), and *Merkitse vääräksi*. Confirm warnings, cards, `usedAnswers`, and turn
   order recompute accurately.
+- **Quit:** *Lopeta peli* in the pause panel asks for confirmation. Cancelling stays paused;
+  accepting returns to setup with the player names still filled in.
 
 ### 5. Sound and light
 
-Each of the three events shows a labelled light next to the mic and plays a distinct tone.
+Each of the three events shows a labelled light on the handoff screen and plays a distinct tone.
 Audio only starts after the first mic press or submitted answer, because the browser requires a
 user gesture.
 
 - Correct answer → green dot, label *Oikein*, pleasant two-note chime.
 - Yellow warning (invalid, duplicate **or** timeout) → yellow dot, label *Keltainen kortti*,
   short warning tone.
-- Red card → red dot, label *Punainen kortti — pois pelistä*, distinct lower descending tone.
+- Red card → red dot, label *Punainen kortti*, distinct lower descending tone.
 - Mic on / off → short ascending chirp when listening starts, short descending chirp when
   listening ends without an answer tone.
 - With audio unavailable (e.g. block it via devtools), the light still shows and nothing throws.
@@ -194,10 +201,10 @@ service. Test it by hand, in Chrome, with the actual Finnish words people will s
 - **Press the mic again while listening** to toggle it off; nothing should throw and the button
   returns to *Mikrofoni pois*.
 - **Hold Spacebar** on the game screen to activate the mic, speak, and release Spacebar to
-  finalize recognition. Verify Spacebar still types normal spaces inside `#manual-input`.
-- **Deny microphone permission** and press the mic. You should get *"Mikrofoni on estetty…"* —
+  finalize recognition. Release and immediately hold it again: the mic reopens by itself. Verify Spacebar still types normal spaces inside `#manual-input`.
+- **Deny microphone permission** and press the mic. You should get *"Mikrofonin käyttö on estetty…"* —
   a specific reason that **persists**, not the generic "I didn't hear you" that used to be
-  overwritten by the hint reset a moment later.
+  overwritten by the hint reset a moment later. It resets when the next turn starts.
 - Go offline and try: expect the network-specific message.
 - Say something wrong on purpose and check the rejection quotes what was heard, so players can
   tell a genuine mistake from a mis-hearing.
@@ -208,8 +215,8 @@ service. Test it by hand, in Chrome, with the actual Finnish words people will s
   Clearing the fragment hides it again without a reload.
 - Opens pre-filled with the live categories as formatted JSON.
 - Malformed JSON → parse error shown inline, changes not applied.
-- Structurally wrong JSON (category with no `answers`, answer with no `canonical`) → the
-  specific validation message, changes not applied.
+- Structurally wrong JSON (category with no `answers`, answer with no `canonical`, an uppercase or
+  duplicated word) → the specific validation message, changes not applied.
 - Valid edit → category appears in the dropdown and is playable.
 - **Reload the page — the edit is gone.** That's current expected behaviour, not a bug. See
   [ROADMAP.md](ROADMAP.md), which puts fixing it first.
@@ -247,7 +254,7 @@ zero-dependency, double-click-to-play property survived intact.
 - `node --test test/*.test.js` passes.
 - `npx --yes @biomejs/biome@2.5.13 ci --error-on-warnings .` is clean.
 - Run the smoke test above from `file://`, in Chrome.
-- Check the console is clean, apart from the known `/favicon.ico` 404.
+- Check the console is clean.
 - If you touched `deploy/Caddyfile`, `Containerfile` or anything under `.github/`, run the
   smoke test against the container too (option 3 above) and press the microphone — that is the
   only way a header regression shows up.

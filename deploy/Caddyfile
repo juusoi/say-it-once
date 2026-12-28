@@ -11,7 +11,7 @@
 
 	header {
 		# Nothing is fingerprinted, so ETag revalidation is the only correct
-		# answer. Four small files: a conditional request costs far less than
+		# answer. A few small files: a conditional request costs far less than
 		# a stale js/game.js would.
 		Cache-Control "no-cache"
 

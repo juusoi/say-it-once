@@ -1,7 +1,10 @@
 // ---------- STATE ----------
 const TRANSITION_SECONDS = 5;
 const TURN_SECONDS = 20;
-const MIC_IDLE_HINT = "Paina nappia tai pidä välilyöntiä pohjassa";
+const URGENT_SECONDS = 5; // the turn timer changes colour for the last few seconds
+const MIC_IDLE_HINT = (window.SpeechRecognition || window.webkitSpeechRecognition)
+  ? "Paina nappia tai pidä välilyöntiä pohjassa puhuessasi"
+  : "Kirjoita vastaus ja paina Enter";
 let CATEGORIES = defaultCategories();
 let selectedCategoryIndex = 0;
 let playerNames = [];
@@ -17,6 +20,10 @@ let historyModifiedInPause = false;
 let pendingOverrideText = null;
 let lastSyncedPauseEntry = null;
 let recognizer = null;
+// stop() is asynchronous: the recognizer lives on until onend. A press in that
+// gap is remembered here ('space' | 'button') and honoured once it has ended.
+let micStopping = false;
+let queuedListen = null;
 let spaceHolding = false;
 let spacePhysicallyDown = false;
 let lastAnswerWasTyped = false;
@@ -101,11 +108,23 @@ function syncAdminVisibility(){
 syncAdminVisibility();
 window.addEventListener('hashchange', syncAdminVisibility);
 
+// The one place that switches screens. data-screen lets the stylesheet use the
+// full laptop width for the game without a class per screen.
+function showScreen(id){
+  for(const screen of ['setup-screen', 'admin-screen', 'game-screen', 'winner-screen']){
+    document.getElementById(screen).classList.toggle('hidden', screen !== id);
+  }
+  // The title and rules are for the setup screen; in a game they only push the
+  // timer and the scoreboard down.
+  document.getElementById('intro').classList.toggle('hidden', id !== 'setup-screen');
+  document.body.dataset.screen = id;
+}
+
 function syncDerivedState(){
   gameState = deriveGameState(playerNames, history, currentAnswers().length);
   const indicator = document.getElementById('round-indicator');
   indicator.textContent = gameState.suddenDeath
-    ? `Jatkokierros — Kierros ${gameState.round}`
+    ? `Kierros ${gameState.round} · Jatkokierros`
     : `Kierros ${gameState.round}`;
   renderScoreboard();
 }
@@ -121,14 +140,12 @@ function startGame(){
   selectedCategoryIndex = parseInt(document.getElementById('category-select').value, 10);
   const inputs = [...document.querySelectorAll('#player-inputs input')];
   playerNames = inputs.map(i => i.value.trim()).filter(Boolean);
+  const errEl = document.getElementById('setup-error');
   if(playerNames.length < 2){
-    alert("Lisää vähintään kaksi pelaajaa.");
+    errEl.textContent = 'Kirjoita vähintään kahden pelaajan nimet.';
     return;
   }
-  if(CATEGORIES[selectedCategoryIndex].answers.length === 0){
-    alert("Valitussa kategoriassa ei ole vastauksia. Täytä se admin-paneelissa ensin.");
-    return;
-  }
+  errEl.textContent = '';
   history = [];
   pausedFromPhase = null;
   remainingMs = 0;
@@ -139,16 +156,19 @@ function startGame(){
   spacePhysicallyDown = false;
   lastAnswerWasTyped = false;
   syncDerivedState();
-  document.getElementById('setup-screen').classList.add('hidden');
-  document.getElementById('game-screen').classList.remove('hidden');
-  document.getElementById('winner-screen').classList.add('hidden');
+  showScreen('game-screen');
   document.getElementById('manual-input').value = '';
-  document.getElementById('game-limitation-note').textContent =
-    `Kategoria: ${CATEGORIES[selectedCategoryIndex].name}. Taivutusmuodot tunnistetaan yleensä automaattisesti — sano vastaus siinä muodossa kuin se luontevasti tulee.`;
-  clearFeedback();
-  showSignal('idle');
+  document.getElementById('category-name').textContent = CATEGORIES[selectedCategoryIndex].name;
+  clearLastTurn();
   startTransition();
   checkSpeechSupport();
+}
+
+// Leaving mid-game throws the turn history away, so ask first. Player names
+// stay filled in on the setup screen.
+function quitGame(){
+  if(phase !== 'paused') return;
+  if(confirm('Lopetetaanko peli? Tätä peliä ei voi enää jatkaa.')) resetGame();
 }
 
 function resetGame(){
@@ -165,11 +185,8 @@ function resetGame(){
   spacePhysicallyDown = false;
   lastAnswerWasTyped = false;
   document.getElementById('manual-input').value = '';
-  clearFeedback();
-  showSignal('idle');
-  document.getElementById('winner-screen').classList.add('hidden');
-  document.getElementById('game-screen').classList.add('hidden');
-  document.getElementById('setup-screen').classList.remove('hidden');
+  clearLastTurn();
+  showScreen('setup-screen');
   renderCategorySelect();
 }
 
@@ -177,12 +194,10 @@ function resetGame(){
 function openAdmin(){
   document.getElementById('admin-json').value = JSON.stringify(CATEGORIES, null, 2);
   document.getElementById('admin-error').textContent = '';
-  document.getElementById('setup-screen').classList.add('hidden');
-  document.getElementById('admin-screen').classList.remove('hidden');
+  showScreen('admin-screen');
 }
 function closeAdmin(){
-  document.getElementById('admin-screen').classList.add('hidden');
-  document.getElementById('setup-screen').classList.remove('hidden');
+  showScreen('setup-screen');
 }
 function saveAdmin(){
   const errEl = document.getElementById('admin-error');
@@ -190,28 +205,13 @@ function saveAdmin(){
   try{
     parsed = JSON.parse(document.getElementById('admin-json').value);
   } catch(e){
-    errEl.textContent = 'JSON ei kelpaa: ' + e.message;
+    errEl.textContent = 'JSON on virheellinen: ' + e.message;
     return;
   }
-  if(!Array.isArray(parsed) || parsed.length === 0){
-    errEl.textContent = 'Odotettiin ei-tyhjää listaa kategorioita.';
+  const problem = validateCategories(parsed);
+  if(problem){
+    errEl.textContent = problem;
     return;
-  }
-  for(const cat of parsed){
-    if(typeof cat.name !== 'string' || !Array.isArray(cat.answers)){
-      errEl.textContent = 'Jokaisella kategorialla pitää olla "name" (teksti) ja "answers" (lista).';
-      return;
-    }
-    for(const a of cat.answers){
-      if(typeof a.canonical !== 'string'){
-        errEl.textContent = `Kategoriassa "${cat.name}" on vastaus ilman "canonical"-kenttää.`;
-        return;
-      }
-      if(a.forms && !Array.isArray(a.forms)){
-        errEl.textContent = `Kategoriassa "${cat.name}": "forms" pitää olla lista tai puuttua kokonaan.`;
-        return;
-      }
-    }
   }
   CATEGORIES = parsed;
   selectedCategoryIndex = 0;
@@ -234,7 +234,7 @@ function checkSpeechSupport(){
 }
 
 const SPEECH_ERRORS = {
-  'not-allowed': "Mikrofoni on estetty — salli mikrofonin käyttö selaimen asetuksista.",
+  'not-allowed': "Mikrofonin käyttö on estetty — salli se selaimen asetuksista.",
   'service-not-allowed': "Selain ei salli puheentunnistusta tällä sivulla.",
   'audio-capture': "Mikrofonia ei löytynyt.",
   'network': "Puheentunnistus vaatii verkkoyhteyden.",
@@ -253,7 +253,10 @@ function setMicUI(listening, hintText){
 }
 
 function toggleListening(){
-  if(recognizer){
+  if(queuedListen){
+    queuedListen = null;
+    setMicUI(false, MIC_IDLE_HINT);
+  } else if(recognizer && !micStopping){
     finishListening();
   } else {
     startListening(false);
@@ -269,7 +272,14 @@ function startListening(viaSpace){
   ensureAudio();
   // Already listening: constructing a second recognizer over the live one and
   // calling start() again throws InvalidStateError.
-  if(recognizer) return;
+  if(recognizer){
+    if(micStopping){
+      queuedListen = viaSpace ? 'space' : 'button';
+      setMicUI(false, "Hetki, mikrofoni avautuu uudelleen…");
+    }
+    return;
+  }
+  micStopping = false;
   const hint = document.getElementById('mic-hint');
   const startedTurn = turnId;
   recognizer = new SR();
@@ -297,10 +307,13 @@ function startListening(viaSpace){
     errored = true;
     if(startedTurn !== turnId) return;
     hint.textContent = SPEECH_ERRORS[event.error]
-      || "En kuullut kunnolla — yritä uudelleen tai kirjoita.";
+      || "En saanut selvää — yritä uudelleen tai kirjoita.";
   };
   recognizer.onend = () => {
+    const queued = queuedListen;
     recognizer = null;
+    micStopping = false;
+    queuedListen = null;
     spaceHolding = false;
     setMicUI(false, errored ? undefined : MIC_IDLE_HINT);
     // Skip the mic-off cue when an answer tone (ok/warn/red) already played,
@@ -308,6 +321,10 @@ function startListening(viaSpace){
     if(!micScored && !micOffTonePlayed && phase === 'turn'){
       micOffTonePlayed = true;
       playTone('mic-off');
+    }
+    if(queued && startedTurn === turnId && phase === 'turn'){
+      spaceHolding = queued === 'space';
+      startListening(spaceHolding);
     }
   };
 
@@ -317,7 +334,7 @@ function startListening(viaSpace){
   } catch(e){
     recognizer = null;
     spaceHolding = false;
-    setMicUI(false, "Puheentunnistusta ei saatu käyntiin — kirjoita vastaus.");
+    setMicUI(false, "Puheentunnistus ei käynnistynyt — kirjoita vastaus.");
   }
 }
 
@@ -326,11 +343,18 @@ function startListening(viaSpace){
 // and delivered to onresult.
 function finishListening(){
   if(!recognizer) return;
+  if(micStopping){
+    // Released again before the mic had reopened.
+    queuedListen = null;
+    setMicUI(false, MIC_IDLE_HINT);
+    return;
+  }
+  micStopping = true;
   if(!micOffTonePlayed){
     micOffTonePlayed = true;
     playTone('mic-off');
   }
-  setMicUI(false);
+  setMicUI(false, "Hetki, tunnistan puhetta…");
   try{ recognizer.stop(); } catch(e){ /* already stopped */ }
 }
 
@@ -339,6 +363,8 @@ function finishListening(){
 // resets the button so it does not stay stuck pulsing.
 function stopListening(){
   spaceHolding = false;
+  micStopping = false;
+  queuedListen = null;
   if(!recognizer) return;
   const r = recognizer;
   recognizer = null;
@@ -442,7 +468,7 @@ function handleAnswer(raw){
       outcome: 'invalid',
       raw,
       canonical: null,
-      reasonPrefix: `"${raw}" ei kelpaa tässä kategoriassa!`
+      reasonPrefix: `"${raw}" ei ole tämän kategorian listalla.`
     });
     return;
   }
@@ -484,13 +510,12 @@ function recordTurn(partialEntry){
   syncDerivedState();
 
   if(entry.outcome === 'ok'){
-    setFeedback('ok', `${capitalize(entry.canonical)} hyväksytty.`);
-    signal('ok');
+    showLastTurn('ok', `${capitalize(entry.canonical)} hyväksytty.`);
   } else {
     const earnedWarnings = prevWarnings + 1;
     const card = cardForWarnings(earnedWarnings);
-    setFeedback(card === 'red' ? 'red' : 'warn', warningMessage(entry.reasonPrefix, earnedWarnings));
-    signal(card === 'red' ? 'red' : 'warn');
+    const isOut = gameState.players[pIdx].eliminated && !gameState.undecidedEliminations.includes(pIdx);
+    showLastTurn(card === 'red' ? 'red' : 'warn', warningMessage(entry.reasonPrefix, earnedWarnings, isOut));
   }
 
   if(gameState.gameOver){
@@ -504,9 +529,7 @@ function finishGame(){
   phase = 'idle';
   clearTimer();
   stopListening();
-  document.getElementById('game-screen').classList.add('hidden');
-  const winnerScreen = document.getElementById('winner-screen');
-  winnerScreen.classList.remove('hidden');
+  showScreen('winner-screen');
 
   const active = gameState.players.filter(p => !p.eliminated);
   const winnerText = document.getElementById('winner-text');
@@ -583,7 +606,7 @@ function startTransition(durationMs){
   const banner = document.getElementById('new-round-banner');
   if(gameState.isNewRound){
     banner.textContent = gameState.suddenDeath
-      ? `Jatkokierros — Kierros ${gameState.round} alkaa!`
+      ? 'Kaikki saivat punaisen kortin — jatkokierros alkaa!'
       : `Kierros ${gameState.round} alkaa!`;
     banner.classList.toggle('sudden-death', gameState.suddenDeath);
     banner.classList.remove('hidden');
@@ -609,7 +632,9 @@ function startTurn(durationMs){
   phase = 'turn';
   turnId += 1;
   showGameStage('turn');
-  showSignal('idle');
+  document.getElementById('announcer').textContent = '';
+  // An error hint belongs to the player who got it, not to the next one.
+  setMicUI(false, MIC_IDLE_HINT);
   document.getElementById('current-player-name').textContent =
     gameState.players[gameState.currentIndex].name;
   renderScoreboard();
@@ -635,13 +660,15 @@ function runPhaseTimer(durationMs, timerElId, onExpire){
   remainingMs = Math.max(0, durationMs);
   phaseDeadline = Date.now() + remainingMs;
   let lastShown = -1;
+  const timerEl = document.getElementById(timerElId);
 
   const tick = () => {
     remainingMs = Math.max(0, phaseDeadline - Date.now());
     const seconds = Math.ceil(remainingMs / 1000);
     if(seconds !== lastShown){
       lastShown = seconds;
-      document.getElementById(timerElId).textContent = `${seconds} s`;
+      timerEl.textContent = `${seconds} s`;
+      timerEl.classList.toggle('urgent', phase === 'turn' && seconds <= URGENT_SECONDS);
     }
     if(remainingMs <= 0){
       clearTimer();
@@ -707,8 +734,7 @@ function openPauseFromWinner(){
   pendingOverrideText = null;
   lastSyncedPauseEntry = null;
   document.getElementById('pause-answer-input').value = '';
-  document.getElementById('winner-screen').classList.add('hidden');
-  document.getElementById('game-screen').classList.remove('hidden');
+  showScreen('game-screen');
   showGameStage('paused');
   renderScoreboard();
   renderPausePanel();
@@ -718,8 +744,7 @@ function resumeGame(){
   if(phase !== 'paused') return;
   pendingOverrideText = null;
   if(historyModifiedInPause){
-    clearFeedback();
-    showSignal('idle');
+    clearLastTurn();
     if(gameState.gameOver){
       finishGame();
     } else {
@@ -759,11 +784,12 @@ function describeEntry(entry){
 function renderPausePanel(messageText){
   const summaryEl = document.getElementById('pause-summary');
   if(gameState.gameOver){
-    summaryEl.textContent = 'Peli on päättynyt. Voit korjata tai perua viimeisimpiä vuoroja.';
+    summaryEl.textContent = 'Peli on päättynyt. Voit vielä korjata tai perua viimeisiä vuoroja.';
   } else {
     const nextName = gameState.players[gameState.currentIndex].name;
-    summaryEl.textContent = `Kierros ${gameState.round}${gameState.suddenDeath ? ' (Jatkokierros)' : ''} — vuorossa: ${nextName}`;
+    summaryEl.textContent = `Seuraavaksi vuorossa: ${nextName}`;
   }
+  document.getElementById('btn-resume').textContent = gameState.gameOver ? 'Näytä tulokset' : 'Jatka peliä';
 
   const last = history.length > 0 ? history[history.length - 1] : null;
   const detailsEl = document.getElementById('pause-entry-details');
@@ -815,9 +841,9 @@ function renderPausePanel(messageText){
   if(history.length === 0){
     noteEl.textContent = 'Ei peruttavia vuoroja.';
   } else if(left === 0){
-    noteEl.textContent = 'Peruutusraja (2 kierrosta) täynnä.';
+    noteEl.textContent = 'Enempää vuoroja ei voi perua tällä tauolla.';
   } else {
-    noteEl.textContent = `Voit perua vielä enintään ${left} ${left === 1 ? 'vuoron' : 'vuoroa'} (enintään 2 kierrosta).`;
+    noteEl.textContent = `Voit perua vielä enintään ${left} ${left === 1 ? 'vuoron' : 'vuoroa'}.`;
   }
 }
 
@@ -839,7 +865,7 @@ function markLastEntryOk(){
 
   const candidate = document.getElementById('pause-answer-input').value.trim();
   if(!candidate){
-    renderPausePanel('Kirjoita ensin hyväksyttävä vastaus yllä olevaan kenttään.');
+    renderPausePanel('Kirjoita ensin, mitä pelaaja sanoi.');
     return;
   }
 
@@ -870,7 +896,7 @@ function markLastEntryOk(){
   const norm = normalize(candidate);
   if(!norm){
     pendingOverrideText = null;
-    renderPausePanel('Vastaus ei sisällä hyväksyttäviä merkkejä.');
+    renderPausePanel('Vastauksessa pitää olla kirjaimia.');
     return;
   }
   if(prevUsed.has(norm)){
@@ -880,7 +906,7 @@ function markLastEntryOk(){
   }
 
   pendingOverrideText = candidate;
-  renderPausePanel(`"${candidate}" ei löydy kategorialistasta. Voit hyväksyä sen silti.`);
+  renderPausePanel(`"${candidate}" ei ole kategorian listalla. Voit hyväksyä sen silti.`);
 }
 
 function overrideLastEntryOk(){
@@ -916,7 +942,7 @@ function markLastEntryWrong(){
   history = editLastEntry(history, {
     outcome: 'invalid',
     canonical: null,
-    reasonPrefix: `"${label}" merkittiin vääräksi!`,
+    reasonPrefix: `"${label}" merkittiin vääräksi.`,
     override: false
   });
   historyModifiedInPause = true;
@@ -926,24 +952,27 @@ function markLastEntryWrong(){
 }
 
 // ---------- SIGNAL (SOUND + LIGHT) ----------
-// The light is updated before the sound and independently of it, so it shows
-// even when audio is unavailable.
-function signal(kind){
-  showSignal(kind);
+// Show how the turn just taken went, on the handoff screen. The light and text
+// are updated before the sound and independently of it, so they show even when
+// audio is unavailable.
+const SIGNAL_LABELS = { ok: 'Oikein', warn: 'Keltainen kortti', red: 'Punainen kortti' };
+
+function showLastTurn(kind, text){
+  document.getElementById('signal').className = 'signal ' + kind;
+  document.getElementById('signal-label').textContent = SIGNAL_LABELS[kind];
+  document.getElementById('feedback').textContent = text;
+  // #feedback is still inside a hidden stage at this point, and screen readers
+  // ignore changes in hidden live regions. #announcer is always rendered.
+  document.getElementById('announcer').textContent = text;
+  document.getElementById('last-turn').classList.remove('hidden');
   playTone(kind);
 }
 
-function showSignal(kind){
-  const labels = {
-    idle: 'Valmiina',
-    ok: 'Oikein',
-    warn: 'Keltainen kortti',
-    red: 'Punainen kortti — pois pelistä'
-  };
-  for(const [elId, labelId] of [['signal', 'signal-label'], ['transition-signal', 'transition-signal-label']]){
-    document.getElementById(elId).className = 'signal ' + kind;
-    document.getElementById(labelId).textContent = labels[kind];
-  }
+// For a new game, and after edits in the pause panel make the text untrue.
+function clearLastTurn(){
+  document.getElementById('last-turn').classList.add('hidden');
+  document.getElementById('announcer').textContent = '';
+  document.getElementById('feedback').textContent = '';
 }
 
 // Create or resume the AudioContext. Must be reached from a user gesture
@@ -1004,26 +1033,6 @@ function tone(startAt, freq, duration, gain, type){
   osc.stop(startAt + duration + 0.02);
 }
 
-// Mirror the latest turn feedback onto both #feedback and #transition-feedback
-// so the message for the turn just taken stays visible across the 5-second
-// handoff screen. Never cleared on turn advance; only cleared on new game or
-// after history edits in pause.
-function setFeedback(kind, text){
-  for(const id of ['feedback', 'transition-feedback']){
-    const el = document.getElementById(id);
-    el.className = 'feedback ' + kind;
-    el.textContent = text;
-  }
-}
-
-function clearFeedback(){
-  for(const id of ['feedback', 'transition-feedback']){
-    const el = document.getElementById(id);
-    el.textContent = '';
-    el.className = 'feedback';
-  }
-}
-
 function renderScoreboard(){
   if(!gameState) return;
   const board = document.getElementById('scoreboard');
@@ -1041,13 +1050,14 @@ function renderScoreboard(){
 
     const countEl = document.createElement('span');
     countEl.className = 'p-warnings';
-    countEl.textContent = warningCountLabel(p.warnings);
+    countEl.textContent = !p.eliminated ? warningCountLabel(p.warnings)
+      : gameState.undecidedEliminations.includes(idx) ? 'Punainen kortti'
+      : 'Pois pelistä';
 
     // Two chips, one per warning: the first fills yellow, the second red. The
     // text label above is what makes the colour readable without relying on it.
     const cardsEl = document.createElement('div');
     cardsEl.className = 'p-cards';
-    const card = cardForWarnings(p.warnings);
     for(let i=0;i<2;i++){
       const chip = document.createElement('div');
       const filled = i < p.warnings;
@@ -1055,13 +1065,7 @@ function renderScoreboard(){
       cardsEl.appendChild(chip);
     }
 
-    const statusEl = document.createElement('span');
-    statusEl.className = 'p-status ' + card;
-    statusEl.textContent = card === 'red' ? '🟥 Punainen — pois pelistä'
-      : card === 'yellow' ? '🟨 Keltainen'
-      : 'Ei kortteja';
-
-    metaEl.append(countEl, cardsEl, statusEl);
+    metaEl.append(countEl, cardsEl);
     row.append(nameEl, metaEl);
     board.appendChild(row);
   });

@@ -48,7 +48,7 @@ function defaultCategories(){
       }))
     },
     {
-      name: "Esimerkki: Pohjoismaat (täytä admin-paneelissa)",
+      name: "Pohjoismaat",
       answers: [
         { canonical: "suomi", forms: ["suomessa","suomeen","suomen"] },
         { canonical: "ruotsi", forms: ["ruotsissa","ruotsiin","ruotsin"] },

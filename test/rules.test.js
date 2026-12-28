@@ -43,6 +43,12 @@ test('warningMessage appends the red card phrase, and elimination, at two', () =
   assert.equal(warningMessage('Väärä vastaus!', 2), 'Väärä vastaus! 🟥 Punainen kortti — pois pelistä.');
 });
 
+test('warningMessage does not claim elimination while the player may still be reinstated', () => {
+  const msg = warningMessage('Aika loppui!', 2, false);
+  assert.match(msg, /🟥 Punainen kortti/);
+  assert.doesNotMatch(msg, /pois pelistä/);
+});
+
 test('warningMessage keeps the caller-supplied reason prefix intact', () => {
   assert.equal(warningMessage('Aika loppui!', 1), 'Aika loppui! 🟨 Keltainen kortti.');
   assert.equal(warningMessage('Helsinki on jo sanottu!', 2), 'Helsinki on jo sanottu! 🟥 Punainen kortti — pois pelistä.');
@@ -246,6 +252,19 @@ test('deriveGameState detects isNewRound at round boundaries', () => {
   assert.equal(s2.round, 2);
   assert.equal(s2.isNewRound, true);
   assert.equal(s2.currentIndex, 0);
+});
+
+test('a red card is undecided until the round closes', () => {
+  // An all-red round reinstates everyone, so nobody is out before it ends.
+  const bad = (round, playerIndex) => ({ round, playerIndex, outcome: 'timeout', raw: null, canonical: null, reasonPrefix: 'Aika loppui!' });
+  const ok = (round, playerIndex, canonical) => ({ round, playerIndex, outcome: 'ok', raw: canonical, canonical });
+  const midRound = [bad(1, 0), bad(1, 1), bad(1, 2), bad(2, 0)];
+  const undecided = history => deriveGameState(['A', 'B', 'C'], history, 10).undecidedEliminations;
+
+  assert.deepEqual(undecided(midRound), [0]);
+  assert.deepEqual(undecided([...midRound, bad(2, 1), bad(2, 2)]), [], 'sudden death: reinstated');
+  assert.deepEqual(undecided([...midRound, ok(2, 1, 'turku'), ok(2, 2, 'pori')]), [], 'round closed with survivors: out');
+  assert.deepEqual(undecided([...midRound, bad(2, 1), ok(2, 2, 'pori')]), [], 'game over: out');
 });
 
 test('undoLastEntry rewinds multiple turns across round boundaries cleanly', () => {

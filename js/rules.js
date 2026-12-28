@@ -23,10 +23,12 @@ function warningCountLabel(warnings){
 
 // The feedback line for a warning. `prefix` is the reason-specific half
 // (e.g. which answer was rejected); the card phrase is appended here so the
-// yellow and red wording can never diverge between callers.
-function warningMessage(prefix, warnings){
+// yellow and red wording can never diverge between callers. `isOut` is
+// false for a red card that has not (or not yet) eliminated the player: if the
+// whole round goes red, sudden death puts everyone back in.
+function warningMessage(prefix, warnings, isOut = true){
   const card = cardForWarnings(warnings);
-  if(card === 'red') return `${prefix} 🟥 Punainen kortti — pois pelistä.`;
+  if(card === 'red') return `${prefix} 🟥 Punainen kortti${isOut ? ' — pois pelistä' : ''}.`;
   if(card === 'yellow') return `${prefix} 🟨 Keltainen kortti.`;
   return prefix;
 }
@@ -185,7 +187,10 @@ function deriveGameState(playerNames, history, totalCategoryAnswers){
     isNewRound,
     gameOver,
     endReason,
-    lastEliminationReasons
+    lastEliminationReasons,
+    // Red-carded in a round that is still running: they are out only if somebody
+    // survives it, so the UI must not say "pois pelistä" about them yet.
+    undecidedEliminations: gameOver ? [] : roundEliminations.map(e => e.playerIndex)
   };
 }
 
