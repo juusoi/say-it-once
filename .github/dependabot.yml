@@ -16,3 +16,13 @@ updates:
       actions:
         patterns:
           - "*"
+
+  # Keeps the pinned caddy:2-alpine digest in Containerfile current so Caddy
+  # and Alpine security fixes land via a PR rather than waiting for unrelated
+  # code changes. Dependabot's docker ecosystem parses Containerfile natively.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore

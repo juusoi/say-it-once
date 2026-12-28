@@ -1,6 +1,7 @@
 # Only the files the browser actually loads belong in the image.
 .git
 .github
+.node-version
 test
 deploy/say-it-once.container
 # **/*.md rather than *.md: the latter matches only the repo root, so every doc
