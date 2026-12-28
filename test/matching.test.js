@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 
-const { normalize, levenshtein, stemOf, matchAnswer, validateCategories } = require('../js/matching.js');
+const { normalize, hasLetters, levenshtein, stemOf, matchAnswer, validateCategories } = require('../js/matching.js');
 const { defaultCategories } = require('../js/categories.js');
 
 const CITIES = defaultCategories()[0].answers;
@@ -23,6 +23,15 @@ test('normalize keeps single spaces and hyphens, which compound answers need', (
   assert.equal(normalize('Iso-Britannia'), 'iso-britannia');
   assert.equal(normalize('  Uusi  Seelanti '), 'uusi seelanti');
   assert.equal(normalize('uusi\t\nseelanti'), 'uusi seelanti');
+});
+
+test('hasLetters requires at least one letter surviving normalize', () => {
+  for(const bad of ['-', '123-456', ' - ', '', '   ', '!!!', '123']){
+    assert.equal(hasLetters(bad), false, `expected false for ${JSON.stringify(bad)}`);
+  }
+  for(const ok of ['a', 'Helsinki', 'Åbo', 'Iso-Britannia', 'ä']){
+    assert.equal(hasLetters(ok), true, `expected true for ${JSON.stringify(ok)}`);
+  }
 });
 
 test('levenshtein counts single edits of each kind', () => {

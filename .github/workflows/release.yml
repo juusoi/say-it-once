@@ -26,7 +26,7 @@ on:
   workflow_dispatch:
     inputs:
       sha:
-        description: Commit to move :latest onto (short or full SHA, tag, or branch). Must already have been released.
+        description: Commit to move :latest onto (short or full SHA, or tag). Must already have been released.
         type: string
         required: true
 
@@ -128,7 +128,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      # fetch-depth: 0 so a short SHA, tag or branch name resolves. The
+      # fetch-depth: 0 so a short SHA or tag resolves. The
       # checkout is only used to turn the input into a full commit SHA; no
       # code from it is built.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -154,7 +154,7 @@ jobs:
           # flag. ^{commit} rejects anything that is not a commit.
           if ! full=$(git rev-parse --verify --end-of-options "$want^{commit}" 2>/dev/null); then
             echo "::error::'$TARGET' is not a commit in this repository."
-            echo "Pass a commit SHA (short or full), a tag, or a branch name."
+            echo "Pass a commit SHA (short or full) or a tag."
             exit 1
           fi
 

@@ -454,7 +454,7 @@ gh workflow run release.yml -f sha=<commit>
 gh run watch "$(gh run list --workflow=release.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
 ```
 
-A short SHA is fine, as is a tag or branch name — the job resolves it. Because
+A short SHA is fine, as is a tag — the job resolves it. Because
 a single manifest-list source makes the copy exact, `:latest` ends up on the
 same digest, the same two platforms, and the same bytes that ran before.
 

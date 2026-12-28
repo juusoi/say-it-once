@@ -12,6 +12,13 @@ function normalize(w){
   return w.toLowerCase().trim().replace(/[^a-zäöå\s-]/g,'').replace(/\s+/g,' ').trim();
 }
 
+// Whether a string contains at least one Finnish alphabet letter (a–ö)
+// that survives normalize(). normalize() keeps hyphens for compound
+// answers, so checking `!normalize(w)` alone accepts "-" or "123-456".
+function hasLetters(w){
+  return /[a-zäöå]/.test(normalize(w));
+}
+
 function levenshtein(a,b){
   const m=a.length, n=b.length;
   const dp = Array.from({length:m+1}, (_,i)=>[i, ...Array(n).fill(0)]);
@@ -49,7 +56,7 @@ function stemOf(canonical){
 // returns canonical answer string if matched, else null
 function matchAnswer(raw, answers){
   const norm = normalize(raw);
-  if(!norm) return null;
+  if(!hasLetters(norm)) return null;
 
   // 1 & 2: the base form, or an inflection somebody wrote out by hand.
   for(const a of answers){
@@ -119,7 +126,7 @@ function validateCategories(data){
       if(!Array.isArray(forms) || forms.some(f => typeof f !== 'string')) return `${where} vastauksen "${answer.canonical}" "forms" pitää olla lista tekstejä.`;
       for(const word of [answer.canonical, ...forms]){
         const norm = normalize(word);
-        if(!/[a-zäöå]/.test(norm)) return `${where} "${word}" ei sisällä kirjaimia a–ö.`;
+        if(!hasLetters(norm)) return `${where} "${word}" ei sisällä kirjaimia a–ö.`;
         // Only suggest the normalized form when case and spacing were the whole
         // problem; "café" would otherwise be "corrected" to "caf".
         if(norm !== word.toLowerCase().replace(/\s+/g,' ').trim()) return `${where} "${word}" sisältää merkkejä, joita peli ei tunnista. Käytä vain kirjaimia a–ö, välilyöntejä ja yhdysmerkkejä.`;
@@ -133,4 +140,4 @@ function validateCategories(data){
 }
 
 // No-op in the browser; a real CommonJS module in Node.
-if(typeof module !== 'undefined') module.exports = { normalize, levenshtein, stemOf, matchAnswer, validateCategories };
+if(typeof module !== 'undefined') module.exports = { normalize, hasLetters, levenshtein, stemOf, matchAnswer, validateCategories };
