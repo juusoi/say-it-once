@@ -82,6 +82,7 @@ js/categories.js    the category data — city list, inflected forms, defaults
 js/version.js       the app version constant, shown in the page footer
 js/game.js          state, screen switching, speech, timer, sound/light, game logic
 test/               node:test unit tests; `node --test test/*.test.js`
+e2e/                isolated local Playwright acceptance suite (excluded from container image)
 Containerfile       Caddy image for the public deploy
 deploy/             in-image Caddyfile, Quadlet unit, server runbook
 .github/workflows/  CI, GHCR release, and post-deploy verification

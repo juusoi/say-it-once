@@ -35,6 +35,45 @@ Note the glob. `node --test test/` **fails** — Node resolves the directory as 
   canonicals, string `forms`, no form colliding with another answer's canonical, no
   `CITY_ALIASES` key missing from `CITY_LIST`.
 
+### Acceptance E2E tests (Playwright)
+
+An isolated Playwright suite lives under `e2e/` so the app root stays zero-dependency and the
+published container image stays free of test dependencies (`.containerignore` excludes `e2e/`).
+
+In GitHub Actions, `.github/workflows/e2e.yml` runs this suite automatically on every pull
+request (`on: pull_request`) against the built Caddy container, surfacing results as a
+non-blocking PR check — it never runs on `main` after merge (do not add `e2e` to required
+status checks or call it from `release.yml`).
+
+To run locally:
+
+```sh
+cd e2e
+npm ci
+npx playwright install chromium
+npm test
+```
+
+By default `e2e/playwright.config.mjs` serves the repo root on `http://127.0.0.1:4173` using
+`python3 -m http.server`. To run the exact same acceptance suite against the built Caddy
+container (exercising production CSP headers):
+
+```sh
+podman run --rm -d --name sio-e2e -p 8080:8080 ghcr.io/juusoi/say-it-once:latest
+cd e2e && BASE_URL=http://127.0.0.1:8080 npm test
+podman rm -f sio-e2e
+```
+
+- `e2e/tests/gameplay.spec.js` — direct `file://` load, setup validation, category tile
+  selection, matching tiers, warning/card escalation, full-round completion, sudden death,
+  winner screen/rematch, and category exhaustion.
+- `e2e/tests/timers-and-pause.spec.js` — unskippable 5 s handoff, hidden-answers invariant,
+  20 s LED countdown and urgent state, pause/resume time preservation, multi-step undo and
+  rewind cap, moderator edits/overrides, reopening a finished game, and quit confirmation.
+- `e2e/tests/speech-and-ux.spec.js` — unsupported browser fallback, mocked Web Speech API
+  (`pickBestAlternative`, error persistence, late `turnId` guard), Spacebar push-to-talk
+  (including async `stop()` re-press), mute persistence, and `Enter` / safe focus UX.
+
 ## Linting
 
 Also no dependencies — Biome is a single pinned binary, so there is still no `package.json`,
@@ -245,13 +284,14 @@ trade visible in the diff rather than discovered later in a game.
 
 Deliberately **not** worth automating right now:
 
-- Screen transitions and scoreboard rendering. A browser driver could assert on them, but
-  screen state currently lives in DOM classes, so the tests would encode the markup and break
-  on any restyle. Cheaper to look at it.
-- Speech recognition. Non-deterministic, network-dependent, needs real audio. Exploratory
-  testing with real voices in a real room is the only thing that tells you anything true —
-  and it's how you'll find the actual problems, like which Finnish city names Google reliably
-  mangles.
+- Real-microphone Finnish speech recognition. Non-deterministic, network-dependent, needs real
+  audio. Exploratory testing with real voices in a real room is the only thing that tells you
+  anything true — and it's how you'll find the actual problems, like which Finnish city names
+  Google reliably mangles.
+
+Browser flows, timers, pause/rewind, and mocked speech recognition *are* automated in `e2e/`
+using accessibility-first locators (`getByRole`, `getByLabel`) and Playwright's fake clock, so
+restyles do not break them.
 
 The seam this needed turned out to be cheaper than expected. An earlier version of this file
 assumed a `window.X` export and said to "pick ugly"; instead the pure functions moved to their
