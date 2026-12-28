@@ -1,7 +1,10 @@
 # The 1 GB / 1 CPU server never builds anything: GitHub Actions builds this
 # image, pushes it to ghcr.io, and the server only ever pulls a finished
 # artefact. See deploy/README.md.
-FROM docker.io/library/caddy:2-alpine
+# Pinned by multi-arch index digest so builds are reproducible and Dependabot
+# opens a PR whenever upstream publishes a newer Caddy or Alpine build (see
+# .github/dependabot.yml). Merging that PR triggers Release and auto-update.
+FROM docker.io/library/caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
 
 COPY deploy/Caddyfile /etc/caddy/Caddyfile
 

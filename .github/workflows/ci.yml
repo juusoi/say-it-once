@@ -33,17 +33,16 @@ jobs:
       # identically locally and here.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24'
+          node-version-file: '.node-version'
 
       # Cheap backstop: catches a parse error even if the linter below is
       # ever misconfigured or skipped.
       - name: Syntax-check every script
         run: |
-          node --check js/matching.js
-          node --check js/rules.js
-          node --check js/categories.js
-          node --check js/version.js
-          node --check js/game.js
+          for f in js/*.js; do
+            echo "checking $f"
+            node --check "$f"
+          done
 
       # Biome is a single pinned binary, so linting costs no package.json, no
       # lockfile and no node_modules -- the repo still has zero dependencies.
@@ -90,21 +89,21 @@ jobs:
             sleep 1
           done
 
-          for f in / /css/styles.css /js/matching.js /js/rules.js /js/categories.js /js/version.js /js/game.js; do
-            echo "checking $f"
-            curl -fsS -o /dev/null "http://127.0.0.1:8080$f"
+          for f in "" css/styles.css js/*.js; do
+            echo "checking /$f"
+            curl -fsS -o /dev/null "http://127.0.0.1:8080/$f"
           done
 
           headers=$(curl -fsS -D- -o /dev/null http://127.0.0.1:8080/)
           echo "$headers"
 
-          if ! printf '%s' "$headers" | grep -qi 'content-security-policy'; then
+          if ! grep -qi 'content-security-policy' <<< "$headers"; then
             echo "CSP header is missing"; exit 1
           fi
           # Written as an if rather than `grep && { exit 1; }`: under bash -e a
           # grep that finds nothing returns 1 and would fail the step on the
           # success path, which is exactly the case this check is here for.
-          if printf '%s' "$headers" | grep -qi '^server:'; then
+          if grep -qi '^server:' <<< "$headers"; then
             echo "Server header should be suppressed"; exit 1
           fi
 

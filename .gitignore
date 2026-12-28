@@ -33,6 +33,7 @@
 # Top-level files.
 !/.gitignore
 !/.containerignore
+!/.node-version
 !/Containerfile
 !/biome.jsonc
 !/index.html

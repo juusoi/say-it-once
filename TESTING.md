@@ -29,7 +29,8 @@ Note the glob. `node --test test/` **fails** — Node resolves the directory as 
   `validatePlayerNames`, `classifyAnswer`, `evaluateModeratorAccept`,
   `evaluateModeratorOverride`, `describeEntry` and `winnerHeadline`.
 - `test/version.test.js` — the app version is a `MAJOR.MINOR.PATCH` string with no leading
-  zeroes, matching the format the footer shows and README.md documents.
+  zeroes, matching the format the footer shows and the version documented in `README.md` and
+  `TESTING.md`.
 - `test/categories.test.js` — structural validation of the shipped data: unique lowercase
   canonicals, string `forms`, no form colliding with another answer's canonical, no
   `CITY_ALIASES` key missing from `CITY_LIST`.

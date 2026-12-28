@@ -69,11 +69,10 @@ npx --yes @biomejs/biome@2.5.13 ci --error-on-warnings .  # 3. lint (pinned bina
   functions called by inline `onclick=` attributes in `index.html`; Biome cannot see HTML
   references and would delete those handlers under `noUnusedVariables` + `--write`. Read
   `biome.jsonc` before changing any lint rule.
-- **Adding a new `js/*.js` file requires updating four places:**
+- **Adding a new `js/*.js` file requires updating two places:**
   1. `index.html` (`<script src="...">` in dependency order before `js/game.js`)
-  2. `.github/workflows/ci.yml` (`Syntax-check every script` step)
-  3. `.github/workflows/ci.yml` (the container HTTP smoke-test `for f in ...` loop)
-  4. `README.md` / `TESTING.md` project structure and script lists
+  2. `README.md` / `TESTING.md` project structure and script lists
+  (CI discovers `js/*.js` automatically via globs in `.github/workflows/ci.yml`.)
 
 ## Git, container, and deploy invariants
 
