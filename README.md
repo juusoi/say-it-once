@@ -83,7 +83,7 @@ js/game.js          state, screen switching, speech, timer, sound/light, game lo
 test/               node:test unit tests; `node --test test/*.test.js`
 Containerfile       Caddy image for the public deploy
 deploy/             in-image Caddyfile, Quadlet unit, server runbook
-.github/workflows/  CI and the GHCR release
+.github/workflows/  CI, GHCR release, and post-deploy verification
 ```
 
 The other four scripts are separate from `js/game.js` for one reason: `game.js` runs top-level

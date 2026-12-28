@@ -80,6 +80,20 @@ Follow these sections in order:
   page loads but the microphone never activates, check the browser console for
   a duplicated `Content-Security-Policy` from a host-level `header` block.
 
+### Automated post-deploy check
+
+`.github/workflows/verify-deploy.yml` runs automatically after `Release`
+succeeds on a push to `main` (and can be triggered manually via
+`workflow_dispatch`, optionally passing a `sha` to check a rollback). It polls
+`/build.txt` — stamped with `GIT_SHA` at image build time — for up to ~9
+minutes, then checks `/` for `Content-Security-Policy` (without
+`unsafe-inline`) and verifies `/js/version.js` matches `APP_VERSION`.
+
+To enable it, add a `DEPLOY_URL` repository secret (e.g.
+`https://game.example.com`) under GitHub *Settings → Secrets and variables →
+Actions*. Keeping it in a secret keeps the real hostname out of this public
+repository and masked in logs; if unset, the workflow skips cleanly.
+
 ## Rolling back
 
 **None of these involve editing the unit file.** Earlier versions of this
