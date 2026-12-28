@@ -1,8 +1,8 @@
-# say-it-once
+# say-it-once (*Sano se sana!*)
 
-A single-device party game in Finnish. The group shares one laptop; on your turn you
-press the mic and say a word belonging to the active category — *Suomen kaupungit*, say.
-Don't repeat what's already been said.
+A single-device party game in Finnish (*Sano se sana!* — "Sano vastaus. Älä toista."). The group
+shares one laptop; on your turn you press the mic and say a word belonging to the active
+category — *Suomen kaupungit*, say. Don't repeat what's already been said.
 
 The UI is entirely in Finnish. This README is in English.
 
@@ -17,8 +17,9 @@ The UI is entirely in Finnish. This README is in English.
 - An answer that has **already been said**, that **isn't valid for the category**, or that
   **takes longer than the timer** earns a warning. 🟨
 - **Warning 1 is a yellow card; warning 2 is a red card and you're out.** A correct answer
-  shows a green light and a chime, a warning a yellow light and tone, the red card a distinct
-  red signal.
+  shows a green light and a chime, a warning a yellow card signal and tone, the red card a
+  distinct red signal. Web Audio tones can be silenced with the *Äänet* / *Mykistetty* toggle
+  in the game header while the visual signals stay active.
 - **Full-round completion:** every active player who started a round gets to finish their turn
   in that round before elimination ends the game. If **every** player in a round gets a red card
   in the same round, nobody is eliminated yet — they continue into a sudden-death extra round
@@ -139,7 +140,7 @@ nothing is a tool for drafting category data, not something to put in front of a
 ## Versioning
 
 The version lives in one place, `js/version.js`, and is shown in the page footer
-(*Versio 0.2.3*). It follows [semantic versioning](https://semver.org); with no public API,
+(*Versio 0.3.0*). It follows [semantic versioning](https://semver.org); with no public API,
 read the positions as:
 
 - **MAJOR** — a rules change, or anything that invalidates how an existing player understands

@@ -38,18 +38,78 @@ let micScored = false;
 // eventually returns.
 let turnId = 0;
 let audioCtx = null;
+// Kept outside resetGameState() so muting once persists across rematches.
+let soundMuted = false;
 
 // ---------- SETUP SCREEN ----------
-function renderCategorySelect(){
-  const sel = document.getElementById('category-select');
-  sel.innerHTML = '';
-  CATEGORIES.forEach((cat, idx) => {
-    const opt = document.createElement('option');
-    opt.value = idx;
-    opt.textContent = `${cat.name} (${cat.answers.length} vastausta)`;
-    sel.appendChild(opt);
+function syncCategoryTileSelection(){
+  const tiles = document.querySelectorAll('#category-grid .category-tile');
+  tiles.forEach((tile, idx) => {
+    const selected = idx === selectedCategoryIndex;
+    tile.setAttribute('aria-checked', selected ? 'true' : 'false');
+    tile.setAttribute('tabindex', selected ? '0' : '-1');
   });
-  sel.value = selectedCategoryIndex;
+}
+
+function renderCategoryGrid(){
+  const grid = document.getElementById('category-grid');
+  grid.innerHTML = '';
+  if(CATEGORIES.length === 0) return;
+  selectedCategoryIndex = Math.max(0, Math.min(selectedCategoryIndex, CATEGORIES.length - 1));
+
+  CATEGORIES.forEach((cat, idx) => {
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = 'category-tile';
+    tile.setAttribute('role', 'radio');
+
+    const nameEl = document.createElement('span');
+    nameEl.className = 'category-tile-name';
+    nameEl.textContent = cat.name;
+
+    const countEl = document.createElement('span');
+    countEl.className = 'category-tile-count';
+    countEl.textContent = answerCountLabel(cat.answers.length);
+
+    tile.append(nameEl, countEl);
+    tile.addEventListener('click', () => {
+      selectedCategoryIndex = idx;
+      syncCategoryTileSelection();
+    });
+    tile.addEventListener('keydown', (e) => {
+      let step = 0;
+      if(e.key === 'ArrowRight' || e.key === 'ArrowDown') step = 1;
+      else if(e.key === 'ArrowLeft' || e.key === 'ArrowUp') step = -1;
+      if(step === 0) return;
+      e.preventDefault();
+      selectedCategoryIndex = (idx + step + CATEGORIES.length) % CATEGORIES.length;
+      syncCategoryTileSelection();
+      const nextTile = grid.children[selectedCategoryIndex];
+      if(nextTile) nextTile.focus();
+    });
+    grid.appendChild(tile);
+  });
+
+  syncCategoryTileSelection();
+}
+
+function createCloseIcon(){
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  for(const coords of [[6, 6, 18, 18], [18, 6, 6, 18]]){
+    const line = document.createElementNS(ns, 'line');
+    line.setAttribute('x1', String(coords[0]));
+    line.setAttribute('y1', String(coords[1]));
+    line.setAttribute('x2', String(coords[2]));
+    line.setAttribute('y2', String(coords[3]));
+    line.setAttribute('stroke', 'currentColor');
+    line.setAttribute('stroke-width', '2.4');
+    line.setAttribute('stroke-linecap', 'round');
+    svg.appendChild(line);
+  }
+  return svg;
 }
 
 function addPlayerInput(name=""){
@@ -60,18 +120,34 @@ function addPlayerInput(name=""){
   input.type = 'text';
   input.placeholder = 'Pelaajan nimi';
   input.value = name;
+  input.addEventListener('keydown', (e) => {
+    if(e.key !== 'Enter') return;
+    e.preventDefault();
+    const all = [...document.querySelectorAll('#player-inputs input')];
+    const i = all.indexOf(input);
+    if(i < all.length - 1){
+      all[i + 1].focus();
+    } else if(input.value.trim() !== ''){
+      const nextInput = addPlayerInput();
+      nextInput.focus();
+    } else if(all.filter(el => el.value.trim() !== '').length >= 2){
+      startGame();
+    }
+  });
 
   const remove = document.createElement('button');
+  remove.type = 'button';
   remove.className = 'remove-btn';
-  remove.textContent = '✕';
   remove.setAttribute('aria-label', 'Poista pelaaja');
+  remove.appendChild(createCloseIcon());
   remove.addEventListener('click', () => row.remove());
 
   row.append(input, remove);
   document.getElementById('player-inputs').appendChild(row);
+  return input;
 }
 addPlayerInput(); addPlayerInput();
-renderCategorySelect();
+renderCategoryGrid();
 
 document.getElementById('manual-input').addEventListener('keydown', (e) => {
   if(e.key === 'Enter') submitManual();
@@ -100,6 +176,7 @@ document.getElementById('btn-open-admin').addEventListener('click', openAdmin);
 document.getElementById('btn-start-game').addEventListener('click', startGame);
 document.getElementById('btn-close-admin').addEventListener('click', closeAdmin);
 document.getElementById('btn-save-admin').addEventListener('click', saveAdmin);
+document.getElementById('mute-btn').addEventListener('click', toggleMute);
 document.getElementById('pause-btn').addEventListener('click', pauseGame);
 document.getElementById('mic-btn').addEventListener('click', toggleListening);
 document.getElementById('btn-submit-manual').addEventListener('click', submitManual);
@@ -119,6 +196,7 @@ document.getElementById('version-line').textContent = `Versio ${APP_VERSION}`;
 // Run on load as well as at game start: the setup screen is the one place where
 // "your browser has no speech recognition" is useful before anyone commits to a game.
 checkSpeechSupport();
+syncMuteUI();
 
 // The admin editor is reachable only at #admin. Nothing is hidden for security
 // -- it is client-side and persists nothing -- but a raw JSON textarea is not
@@ -140,6 +218,19 @@ function showScreen(id){
   // timer and the scoreboard down.
   document.getElementById('intro').classList.toggle('hidden', id !== 'setup-screen');
   document.body.dataset.screen = id;
+
+  // Move focus to a safe non-input landmark so screen-reader and keyboard users
+  // land on the active view without trapping Spacebar push-to-talk in #manual-input.
+  const focusTargets = {
+    'setup-screen': 'setup-screen',
+    'admin-screen': 'admin-json',
+    'game-screen': 'game-screen',
+    'winner-screen': 'winner-text'
+  };
+  const target = document.getElementById(focusTargets[id]);
+  if(target && typeof target.focus === 'function'){
+    target.focus({ preventScroll: true });
+  }
 }
 
 function syncDerivedState(){
@@ -178,11 +269,12 @@ function resetGameState(){
   gameState = null;
   spacePhysicallyDown = false;
   typedPlayers.clear();
+  document.getElementById('turn-stage').classList.remove('urgent');
   resetPauseState();
 }
 
 function startGame(){
-  selectedCategoryIndex = parseInt(document.getElementById('category-select').value, 10);
+  selectedCategoryIndex = Math.max(0, Math.min(selectedCategoryIndex, CATEGORIES.length - 1));
   const inputs = [...document.querySelectorAll('#player-inputs input')];
   const { names, error } = validatePlayerNames(inputs.map(i => i.value));
   const errEl = document.getElementById('setup-error');
@@ -214,7 +306,7 @@ function resetGame(){
   document.getElementById('manual-input').value = '';
   clearLastTurn();
   showScreen('setup-screen');
-  renderCategorySelect();
+  renderCategoryGrid();
 }
 
 // ---------- ADMIN ----------
@@ -244,7 +336,7 @@ function saveAdmin(){
   selectedCategoryIndex = 0;
   errEl.textContent = '';
   closeAdmin();
-  renderCategorySelect();
+  renderCategoryGrid();
 }
 
 // ---------- SPEECH ----------
@@ -581,6 +673,7 @@ function startTransition(durationMs){
   if(!gameState || gameState.gameOver) return;
 
   phase = 'transition';
+  document.getElementById('turn-stage').classList.remove('urgent');
   showGameStage('transition');
 
   const banner = document.getElementById('new-round-banner');
@@ -599,7 +692,7 @@ function startTransition(durationMs){
   renderScoreboard();
 
   const ms = durationMs !== undefined ? durationMs : TRANSITION_SECONDS * 1000;
-  runPhaseTimer(ms, 'transition-timer', () => startTurn());
+  runPhaseTimer(ms, 'transition-timer', 'transition-meter', () => startTurn());
 }
 
 // Every active turn begins here, and only here: when the 5-second transition
@@ -620,7 +713,7 @@ function startTurn(durationMs){
   renderScoreboard();
 
   const ms = durationMs !== undefined ? durationMs : TURN_SECONDS * 1000;
-  runPhaseTimer(ms, 'timer', () => handleTimeout());
+  runPhaseTimer(ms, 'timer', 'turn-meter', () => handleTimeout());
 
   // If the turn already expired (e.g. resumed after deadline), do not open the
   // mic or move focus.
@@ -635,20 +728,35 @@ function startTurn(durationMs){
   }
 }
 
-function runPhaseTimer(durationMs, timerElId, onExpire){
+function updateLedMeter(meterId, remainingSeconds, isUrgent){
+  const meter = document.getElementById(meterId);
+  if(!meter) return;
+  const segs = meter.children;
+  for(let i = 0; i < segs.length; i++){
+    const lit = i < remainingSeconds;
+    segs[i].classList.toggle('lit', lit);
+    segs[i].classList.toggle('urgent', lit && isUrgent);
+  }
+}
+
+function runPhaseTimer(durationMs, timerElId, meterId, onExpire){
   clearTimer();
   remainingMs = Math.max(0, durationMs);
   phaseDeadline = Date.now() + remainingMs;
   let lastShown = -1;
   const timerEl = document.getElementById(timerElId);
+  const turnStageEl = document.getElementById('turn-stage');
 
   const tick = () => {
     remainingMs = Math.max(0, phaseDeadline - Date.now());
     const seconds = Math.ceil(remainingMs / 1000);
     if(seconds !== lastShown){
       lastShown = seconds;
+      const urgent = phase === 'turn' && seconds <= URGENT_SECONDS;
       timerEl.textContent = `${seconds} s`;
-      timerEl.classList.toggle('urgent', phase === 'turn' && seconds <= URGENT_SECONDS);
+      timerEl.classList.toggle('urgent', urgent);
+      if(phase === 'turn') turnStageEl.classList.toggle('urgent', urgent);
+      updateLedMeter(meterId, seconds, urgent);
     }
     if(remainingMs <= 0){
       clearTimer();
@@ -693,6 +801,7 @@ function pauseGame(){
   turnId += 1;
   pausedFromPhase = phase;
   phase = 'paused';
+  document.getElementById('turn-stage').classList.remove('urgent');
   resetPauseState();
   showGameStage('paused');
   renderPausePanel();
@@ -922,12 +1031,25 @@ function ensureAudio(){
   }
 }
 
+function toggleMute(){
+  soundMuted = !soundMuted;
+  syncMuteUI();
+}
+
+function syncMuteUI(){
+  const btn = document.getElementById('mute-btn');
+  btn.classList.toggle('muted', soundMuted);
+  btn.setAttribute('aria-pressed', soundMuted ? 'true' : 'false');
+  btn.setAttribute('aria-label', soundMuted ? 'Poista mykistys' : 'Mykistä äänet');
+  document.getElementById('mute-label').textContent = soundMuted ? 'Mykistetty' : 'Äänet';
+}
+
 // Tones are synthesised with oscillators -- no audio files, no libraries.
 // Everything is wrapped so a missing or blocked AudioContext fails silently,
 // leaving the light as the signal.
 function playTone(kind){
   try{
-    if(!audioCtx) return;
+    if(soundMuted || !audioCtx) return;
     const now = audioCtx.currentTime;
     if(kind === 'ok'){
       // A short two-note rising chime.

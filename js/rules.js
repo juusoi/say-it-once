@@ -28,8 +28,8 @@ function warningCountLabel(warnings){
 // whole round goes red, sudden death puts everyone back in.
 function warningMessage(prefix, warnings, isOut = true){
   const card = cardForWarnings(warnings);
-  if(card === 'red') return `${prefix} 🟥 Punainen kortti${isOut ? ' — pois pelistä' : ''}.`;
-  if(card === 'yellow') return `${prefix} 🟨 Keltainen kortti.`;
+  if(card === 'red') return `${prefix} Punainen kortti${isOut ? ' — pois pelistä' : ''}.`;
+  if(card === 'yellow') return `${prefix} Keltainen kortti.`;
   return prefix;
 }
 
@@ -338,10 +338,10 @@ function winnerHeadline(state){
   const active = state.players.filter(p => !p.eliminated);
   if(state.endReason === 'all_answered'){
     return active.length === 1
-      ? `🏆 ${active[0].name} voitti! Kaikki vastaukset sanottu.`
-      : '🏆 Kaikki vastaukset sanottu!';
+      ? `${active[0].name} voitti! Kaikki vastaukset sanottu.`
+      : 'Kaikki vastaukset sanottu!';
   }
-  return `🏆 ${active[0].name} voitti!`;
+  return `${active[0].name} voitti!`;
 }
 
 // No-op in the browser; a real CommonJS module in Node.

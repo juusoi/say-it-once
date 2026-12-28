@@ -90,7 +90,7 @@ non-interactive check that all five scripts ran is that the category dropdown is
 
 ```sh
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
-  --virtual-time-budget=3000 --dump-dom "file://$PWD/index.html" | grep '<option'
+  --virtual-time-budget=3000 --dump-dom "file://$PWD/index.html" | grep 'category-tile'
 ```
 
 ## Smoke test
@@ -100,16 +100,19 @@ existing is what makes turn advance and elimination observable.
 
 ### 1. Setup screen
 
-- Page loads with two empty player rows and the category dropdown populated
-  (*Suomen kaupungit (72 vastausta)*).
+- Page loads with the *Sano se sana!* studio marquee, two empty numbered player rows, and the
+  category tile grid populated (*Suomen kaupungit* / *72 vastausta*).
 - **Console is clean.** A 404 on `css/styles.css` or `js/*.js` means the split broke; the page
   will still render, just unstyled and inert.
 - In a browser without speech support (Firefox), the warning banner appears **on this screen**,
   before starting a game — not only after.
+- Category tiles select cleanly with both mouse click and arrow keys (`aria-checked="true"`).
 - *"+ Lisää pelaaja"* adds a row; the `✕` removes the row it belongs to, not a different one.
+  Pressing **Enter** moves to the next player input, adds a new row from the last non-empty
+  input, or starts the game from an empty trailing row when at least two players are named.
 - Starting with fewer than two named players, or with duplicate player names (case-insensitive),
   is refused with a message above *Aloita peli*.
-- The footer shows *Versio 0.2.3* (the `APP_VERSION` in `js/version.js`), and it stays visible on
+- The footer shows *Versio 0.3.0* (the `APP_VERSION` in `js/version.js`), and it stays visible on
   every screen — setup, game and winner.
 
 ### 2. The three answer paths — the core of the game
@@ -150,20 +153,21 @@ the word in it must be **gone**.
 - Last player standing at the end of a round triggers the winner screen **and stops the timer**;
   *Uusi peli* returns to setup with no stale feedback message left over.
 - In a 2-player game, the winner screen states the decisive red-card reason (e.g.
-  `Mikko: Aika loppui! 🟥 Punainen kortti — pois pelistä.`) just as >2-player rounds do.
-- The winner screen lists the category results in finishing order (winner first, then
-  eliminated players in reverse elimination order) with each player's accepted answers.
+  `Mikko: Aika loppui! Punainen kortti — pois pelistä.`) just as >2-player rounds do.
+- The winner screen displays the golden trophy emblem and lists the category results in
+  finishing order (winner first, then eliminated players in reverse elimination order) with each
+  player's accepted answers.
 
 ### 4. Pre-turn transition, 20 s timer, pause & rewind
 
-- Before every turn, the **5-second transition screen** counts down to 0 (no skip button),
-  showing the next player's name, round indicator, yellow/red cards on the scoreboard (and,
-  of the answered words, **only** the one just said), plus a *Kierros N alkaa!* banner at the start of each
-  round (or *Kaikki saivat punaisen kortin — jatkokierros alkaa!* on sudden death).
-- When the transition finishes, the active turn starts with a **20 s** countdown, which turns
-  yellow for the last 5 seconds.
-- Let it reach 0 without answering: feedback reads *Aika loppui! 🟨 Keltainen kortti.*, the
-  yellow light and tone fire, and the game moves to the 5-second transition for the next player.
+- Before every turn, the **5-second transition screen** counts down to 0 (no skip button) with
+  the 5-segment LED bar, showing the next player's name, round indicator, yellow/red cards on
+  the scoreboard (and, of the answered words, **only** the one just said), plus a *Kierros N alkaa!*
+  banner at the start of each round (or *Kaikki saivat punaisen kortin — jatkokierros alkaa!* on sudden death).
+- When the transition finishes, the active turn starts with a **20 s** countdown and 20-segment
+  LED bar; the timer, remaining LEDs, and monitor frame turn urgent amber-red for the last 5 seconds.
+- Let it reach 0 without answering: feedback reads *Aika loppui! Keltainen kortti.*, the
+  yellow card signal and tone fire, and the game moves to the 5-second transition for the next player.
 - Time out the **same** player twice (or time out once and give them one bad answer): the second
   warning is a red card and eliminates them (at the end of the round if another player survives).
 - Press the mic, then let the timer expire while *Kuuntelen…* is showing: the mic button stops
@@ -187,12 +191,14 @@ Each of the three events shows a labelled light on the handoff screen and plays 
 Audio only starts after the first mic press or submitted answer, because the browser requires a
 user gesture.
 
-- Correct answer → green dot, label *Oikein*, pleasant two-note chime.
-- Yellow warning (invalid, duplicate **or** timeout) → yellow dot, label *Keltainen kortti*,
+- Correct answer → green check SVG badge, label *Oikein*, pleasant two-note chime.
+- Yellow warning (invalid, duplicate **or** timeout) → yellow card SVG badge, label *Keltainen kortti*,
   short warning tone.
-- Red card → red dot, label *Punainen kortti*, distinct lower descending tone.
+- Red card → red card SVG badge, label *Punainen kortti*, distinct lower descending tone.
 - Mic on / off → short ascending chirp when listening starts, short descending chirp when
   listening ends without an answer tone.
+- Mute toggle (*Äänet* / *Mykistetty* in the game header) silences all Web Audio tones while
+  keeping visual SVG signals and labels active.
 - With audio unavailable (e.g. block it via devtools), the light still shows and nothing throws.
 
 ### 6. Speech

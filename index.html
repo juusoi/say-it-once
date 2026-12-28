@@ -3,19 +3,21 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Kategoriapeli — sano, älä toista</title>
+<title>Sano se sana! — Sano vastaus. Älä toista.</title>
 <!-- Inline so it needs no extra file and works from file:// too. -->
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎤%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='2' y='2' width='60' height='60' rx='14' fill='%230c2488' stroke='%23f7c948' stroke-width='4'/%3E%3Crect x='24' y='13' width='16' height='24' rx='8' fill='%23f7c948'/%3E%3Cpath d='M18 30a14 14 0 0 0 28 0M32 44v7M23 51h18' fill='none' stroke='%23ffffff' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
 <div class="wrap">
-  <header id="intro">
-  <div class="eyebrow">Kategoriapeli</div>
-  <h1 class="title">Sano vastaus. Älä toista.</h1>
-  <p class="subtitle">Sanokaa vuorotellen kategoriaan sopiva vastaus. Väärästä tai toistetusta vastauksesta ja ajan loppumisesta saa varoituksen — kahdella varoituksella putoaa pelistä.</p>
+  <header id="intro" class="studio-header">
+    <div class="eyebrow">Kategoriapeli</div>
+    <h1 class="title">Sano se sana!</h1>
+    <p class="tagline">Sano vastaus. Älä toista.</p>
+    <p class="subtitle">Sanokaa vuorotellen kategoriaan sopiva vastaus. Väärästä tai toistetusta vastauksesta ja ajan loppumisesta saa varoituksen — kahdella varoituksella putoaa pelistä.</p>
   </header>
 
   <div id="unsupported-warning" class="warning hidden">
@@ -23,13 +25,18 @@
   </div>
 
   <!-- SETUP -->
-  <div id="setup-screen" class="panel">
-    <h2 class="section-heading first">Kategoria</h2>
-    <select id="category-select" aria-label="Kategoria"></select>
+  <div id="setup-screen" class="panel" tabindex="-1">
+    <h2 class="section-heading first" id="category-heading">Valitse kategoria</h2>
+    <div id="category-grid" class="category-grid" role="radiogroup" aria-labelledby="category-heading"></div>
 
     <h2 class="section-heading">Pelaajat</h2>
     <div id="player-inputs"></div>
-    <button id="btn-add-player" class="btn-ghost" type="button">+ Lisää pelaaja</button>
+    <button id="btn-add-player" class="btn-ghost btn-icon-text" type="button">
+      <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+      </svg>
+      <span>Lisää pelaaja</span>
+    </button>
 
     <!-- Shown only when the page is loaded with #admin. The editor replaces
          every category and persists nothing, so it is a tool for drafting
@@ -42,7 +49,7 @@
   </div>
 
   <!-- ADMIN -->
-  <div id="admin-screen" class="panel hidden">
+  <div id="admin-screen" class="panel hidden" tabindex="-1">
     <h2 class="section-heading first">Kategoriat (JSON)</h2>
     <p class="limitation admin-hint">
       Rakenne: <code>[{"name": "...", "answers": [{"canonical": "...", "forms": ["taivutusmuoto1", ...]}]}]</code>.
@@ -57,80 +64,156 @@
   </div>
 
   <!-- GAME -->
-  <div id="game-screen" class="hidden">
+  <div id="game-screen" class="hidden" tabindex="-1">
     <div class="game-header">
-      <div>
+      <div class="game-header-info">
         <div class="round-indicator" id="round-indicator">Kierros 1</div>
         <div class="category-name" id="category-name"></div>
       </div>
-      <button id="pause-btn" class="btn-ghost btn-sm" type="button">Tauko</button>
+      <div class="game-controls">
+        <button id="mute-btn" class="btn-ghost btn-sm btn-icon-text" type="button" aria-pressed="false" aria-label="Mykistä äänet">
+          <svg class="btn-icon icon-sound-on" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor"/>
+            <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <svg class="btn-icon icon-sound-off" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor"/>
+            <path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
+          <span id="mute-label">Äänet</span>
+        </button>
+        <button id="pause-btn" class="btn-ghost btn-sm btn-icon-text" type="button">
+          <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="6" y="5" width="4.5" height="14" rx="1.2" fill="currentColor"/>
+            <rect x="13.5" y="5" width="4.5" height="14" rx="1.2" fill="currentColor"/>
+          </svg>
+          <span>Tauko</span>
+        </button>
+      </div>
     </div>
 
     <div class="game-columns">
-    <div class="game-main">
-    <div id="transition-stage" class="panel stage hidden">
-      <div class="round-banner hidden" id="new-round-banner" role="status" aria-live="polite"></div>
-      <div class="turn-label">Seuraavana vuorossa</div>
-      <div class="turn-name" id="transition-player-name">—</div>
-      <div class="turn-timer" id="transition-timer" role="timer" aria-label="Aikaa vuoron alkuun">5 s</div>
-      <div class="hint">Vuoro alkaa, kun laskuri on nollassa</div>
-      <!-- The previous turn's result. Only here, never on the turn stage: it
-           names the word just said, and the next player has to remember it. -->
-      <div class="last-turn hidden" id="last-turn">
-        <div class="signal" id="signal">
-          <span class="signal-dot" aria-hidden="true"></span>
-          <span id="signal-label"></span>
+      <div class="game-main">
+        <div id="transition-stage" class="panel stage hidden">
+          <div class="round-banner hidden" id="new-round-banner" role="status" aria-live="polite"></div>
+          <div class="turn-label">Seuraavana vuorossa</div>
+          <div class="turn-name" id="transition-player-name">—</div>
+          <div class="led-meter led-meter-5" id="transition-meter" aria-hidden="true">
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+          </div>
+          <div class="turn-timer" id="transition-timer" role="timer" aria-label="Aikaa vuoron alkuun">5 s</div>
+          <div class="hint">Vuoro alkaa, kun laskuri on nollassa</div>
+          <!-- The previous turn's result. Only here, never on the turn stage: it
+               names the word just said, and the next player has to remember it. -->
+          <div class="last-turn hidden" id="last-turn">
+            <div class="signal" id="signal">
+              <span class="signal-badge" aria-hidden="true">
+                <svg class="signal-icon icon-ok" viewBox="0 0 28 28">
+                  <circle cx="14" cy="14" r="12" fill="currentColor"/>
+                  <path d="M8.5 14.5l3.7 3.7 7.5-8" fill="none" stroke="#050a24" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <svg class="signal-icon icon-warn" viewBox="0 0 28 28">
+                  <rect x="6.5" y="3" width="15" height="22" rx="2.5" transform="rotate(-7 14 14)" fill="#ffd43b" stroke="#030616" stroke-width="2"/>
+                  <rect x="10" y="6.5" width="3.5" height="12" rx="1.4" transform="rotate(-7 14 14)" fill="#ffffff" fill-opacity="0.34"/>
+                </svg>
+                <svg class="signal-icon icon-red" viewBox="0 0 28 28">
+                  <rect x="6.5" y="3" width="15" height="22" rx="2.5" transform="rotate(-7 14 14)" fill="#ff4545" stroke="#030616" stroke-width="2"/>
+                  <rect x="10" y="6.5" width="3.5" height="12" rx="1.4" transform="rotate(-7 14 14)" fill="#ffffff" fill-opacity="0.32"/>
+                </svg>
+              </span>
+              <span id="signal-label"></span>
+            </div>
+            <div class="feedback" id="feedback"></div>
+          </div>
         </div>
-        <div class="feedback" id="feedback"></div>
-      </div>
-    </div>
 
-    <div id="turn-stage" class="panel stage hidden">
-      <div class="turn-label">Vuorossa</div>
-      <div class="turn-name" id="current-player-name">—</div>
-      <div class="turn-timer" id="timer" role="timer" aria-label="Vastausaikaa jäljellä">20 s</div>
-      <button id="mic-btn" class="mic-btn" type="button" aria-label="Käynnistä mikrofoni" aria-pressed="false">
-        <span class="mic-icon" aria-hidden="true">🎤</span>
-        <span class="mic-state" id="mic-state">Mikrofoni pois</span>
-      </button>
-      <div class="hint" id="mic-hint" aria-live="polite">Paina nappia tai pidä välilyöntiä pohjassa puhuessasi</div>
-      <div class="manual-row">
-        <input type="text" id="manual-input" placeholder="…tai kirjoita vastaus" autocomplete="off" aria-label="Kirjoita vastaus">
-        <button id="btn-submit-manual" class="btn-ghost" type="button">Vastaa</button>
-      </div>
-    </div>
-
-    <div id="pause-panel" class="panel pause-panel hidden">
-      <h2 class="pause-title">Peli tauolla</h2>
-      <p class="pause-summary" id="pause-summary"></p>
-
-      <div class="pause-entry" id="pause-entry-card">
-        <div class="pause-entry-label">Edellinen vuoro</div>
-        <div class="pause-entry-details" id="pause-entry-details">Ei vielä pelattuja vuoroja.</div>
-        <div class="manual-row hidden" id="pause-override-input-row">
-          <input type="text" id="pause-answer-input" placeholder="Mitä pelaaja sanoi?" aria-label="Hyväksyttävä vastaus" autocomplete="off">
+        <div id="turn-stage" class="panel stage hidden">
+          <div class="turn-label">Vuorossa</div>
+          <div class="turn-name" id="current-player-name">—</div>
+          <div class="led-meter led-meter-20" id="turn-meter" aria-hidden="true">
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+          </div>
+          <div class="turn-timer" id="timer" role="timer" aria-label="Vastausaikaa jäljellä">20 s</div>
+          <button id="mic-btn" class="mic-btn" type="button" aria-label="Käynnistä mikrofoni" aria-pressed="false">
+            <svg class="mic-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="currentColor"/>
+              <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M8.5 21.5h7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+            <span class="mic-state" id="mic-state">Mikrofoni pois</span>
+          </button>
+          <div class="hint" id="mic-hint" aria-live="polite">Paina nappia tai pidä välilyöntiä pohjassa puhuessasi</div>
+          <div class="manual-row">
+            <input type="text" id="manual-input" placeholder="…tai kirjoita vastaus" autocomplete="off" aria-label="Kirjoita vastaus">
+            <button id="btn-submit-manual" class="btn-ghost" type="button">Vastaa</button>
+          </div>
         </div>
-        <div class="pause-msg hidden" id="pause-entry-message" role="status" aria-live="polite"></div>
-        <div class="pause-actions" id="pause-actions">
-          <button id="btn-undo-turn" class="btn-ghost" type="button">Peru vuoro</button>
-          <button id="btn-mark-ok" class="btn-ghost hidden" type="button">Merkitse oikeaksi</button>
-          <button id="btn-override-ok" class="btn-primary hidden" type="button">Hyväksy silti</button>
-          <button id="btn-mark-wrong" class="btn-danger hidden" type="button">Merkitse vääräksi</button>
+
+        <div id="pause-panel" class="panel pause-panel hidden">
+          <h2 class="pause-title">Peli tauolla</h2>
+          <p class="pause-summary" id="pause-summary"></p>
+
+          <div class="pause-entry" id="pause-entry-card">
+            <div class="pause-entry-label">Edellinen vuoro</div>
+            <div class="pause-entry-details" id="pause-entry-details">Ei vielä pelattuja vuoroja.</div>
+            <div class="manual-row hidden" id="pause-override-input-row">
+              <input type="text" id="pause-answer-input" placeholder="Mitä pelaaja sanoi?" aria-label="Hyväksyttävä vastaus" autocomplete="off">
+            </div>
+            <div class="pause-msg hidden" id="pause-entry-message" role="status" aria-live="polite"></div>
+            <div class="pause-actions" id="pause-actions">
+              <button id="btn-undo-turn" class="btn-ghost" type="button">Peru vuoro</button>
+              <button id="btn-mark-ok" class="btn-ghost hidden" type="button">Merkitse oikeaksi</button>
+              <button id="btn-override-ok" class="btn-primary hidden" type="button">Hyväksy silti</button>
+              <button id="btn-mark-wrong" class="btn-danger hidden" type="button">Merkitse vääräksi</button>
+            </div>
+          </div>
+
+          <p class="limitation" id="pause-rewind-note"></p>
+          <button id="btn-resume" class="btn-primary btn-block" type="button">Jatka peliä</button>
+          <button id="btn-quit" class="btn-quiet btn-block" type="button">Lopeta peli</button>
         </div>
       </div>
 
-      <p class="limitation" id="pause-rewind-note"></p>
-      <button id="btn-resume" class="btn-primary btn-block" type="button">Jatka peliä</button>
-      <button id="btn-quit" class="btn-quiet btn-block" type="button">Lopeta peli</button>
-    </div>
-    </div>
-
-    <div class="panel scoreboard" id="scoreboard"></div>
+      <aside class="panel scoreboard-panel" aria-label="Pelaajat">
+        <div class="scoreboard-heading">Pelaajat</div>
+        <div class="scoreboard" id="scoreboard"></div>
+      </aside>
     </div>
   </div>
 
-  <div id="winner-screen" class="panel hidden">
-    <div class="winner" id="winner-text"></div>
+  <div id="winner-screen" class="panel hidden" tabindex="-1">
+    <div class="winner-emblem" aria-hidden="true">
+      <svg viewBox="0 0 64 64">
+        <path d="M20 12h24v15c0 7.7-5.4 14-12 14s-12-6.3-12-14V12z" fill="#f7c948" stroke="#030616" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="M20 16h-7c0 9 3.5 14 8 15M44 16h7c0 9-3.5 14-8 15" fill="none" stroke="#ffe380" stroke-width="3.5" stroke-linecap="round"/>
+        <rect x="28" y="40" width="8" height="9" fill="#b88612" stroke="#030616" stroke-width="2"/>
+        <rect x="20" y="49" width="24" height="7" rx="2.5" fill="#f7c948" stroke="#030616" stroke-width="2.5"/>
+        <path d="M25 16h5v11c0 3 1.5 6 3 7.5" fill="none" stroke="#fff3b0" stroke-width="2.5" stroke-linecap="round" opacity="0.8"/>
+      </svg>
+    </div>
+    <div class="winner" id="winner-text" tabindex="-1"></div>
     <div class="winner-reason hidden" id="winner-reason" role="status"></div>
     <div class="results-heading" id="results-heading"></div>
     <div class="results-list" id="results-list"></div>
