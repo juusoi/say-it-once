@@ -2,7 +2,10 @@
 const TRANSITION_SECONDS = 5;
 const TURN_SECONDS = 20;
 const URGENT_SECONDS = 5; // the turn timer changes colour for the last few seconds
-const MIC_IDLE_HINT = (window.SpeechRecognition || window.webkitSpeechRecognition)
+function getSpeechRecognition(){
+  return window.SpeechRecognition || window.webkitSpeechRecognition;
+}
+const MIC_IDLE_HINT = getSpeechRecognition()
   ? "Paina nappia tai pidä välilyöntiä pohjassa puhuessasi"
   : "Kirjoita vastaus ja paina Enter";
 let CATEGORIES = defaultCategories();
@@ -26,7 +29,7 @@ let micStopping = false;
 let queuedListen = null;
 let spaceHolding = false;
 let spacePhysicallyDown = false;
-let lastAnswerWasTyped = false;
+const typedPlayers = new Set();
 let micOffTonePlayed = false;
 let micScored = false;
 // Bumped every time a turn or transition begins/ends. A speech result captured
@@ -136,25 +139,41 @@ function showGameStage(stageName){
   document.getElementById('pause-btn').classList.toggle('hidden', stageName === 'paused');
 }
 
-function startGame(){
-  selectedCategoryIndex = parseInt(document.getElementById('category-select').value, 10);
-  const inputs = [...document.querySelectorAll('#player-inputs input')];
-  playerNames = inputs.map(i => i.value.trim()).filter(Boolean);
-  const errEl = document.getElementById('setup-error');
-  if(playerNames.length < 2){
-    errEl.textContent = 'Kirjoita vähintään kahden pelaajan nimet.';
-    return;
-  }
-  errEl.textContent = '';
-  history = [];
-  pausedFromPhase = null;
-  remainingMs = 0;
+function resetPauseState(){
   rewindsInPause = 0;
   historyModifiedInPause = false;
   pendingOverrideText = null;
   lastSyncedPauseEntry = null;
+  document.getElementById('pause-answer-input').value = '';
+}
+
+function resetGameState(){
+  clearTimer();
+  stopListening();
+  phase = 'idle';
+  pausedFromPhase = null;
+  remainingMs = 0;
+  phaseDeadline = 0;
+  history = [];
+  playerNames = [];
+  gameState = null;
   spacePhysicallyDown = false;
-  lastAnswerWasTyped = false;
+  typedPlayers.clear();
+  resetPauseState();
+}
+
+function startGame(){
+  selectedCategoryIndex = parseInt(document.getElementById('category-select').value, 10);
+  const inputs = [...document.querySelectorAll('#player-inputs input')];
+  const { names, error } = validatePlayerNames(inputs.map(i => i.value));
+  const errEl = document.getElementById('setup-error');
+  if(error){
+    errEl.textContent = error;
+    return;
+  }
+  errEl.textContent = '';
+  resetGameState();
+  playerNames = names;
   syncDerivedState();
   showScreen('game-screen');
   document.getElementById('manual-input').value = '';
@@ -172,18 +191,7 @@ function quitGame(){
 }
 
 function resetGame(){
-  clearTimer();
-  stopListening();
-  phase = 'idle';
-  pausedFromPhase = null;
-  remainingMs = 0;
-  history = [];
-  playerNames = [];
-  gameState = null;
-  pendingOverrideText = null;
-  lastSyncedPauseEntry = null;
-  spacePhysicallyDown = false;
-  lastAnswerWasTyped = false;
+  resetGameState();
   document.getElementById('manual-input').value = '';
   clearLastTurn();
   showScreen('setup-screen');
@@ -222,7 +230,7 @@ function saveAdmin(){
 
 // ---------- SPEECH ----------
 function checkSpeechSupport(){
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const SR = getSpeechRecognition();
   const warn = document.getElementById('unsupported-warning');
   if(!SR){
     warn.classList.remove('hidden');
@@ -264,9 +272,9 @@ function toggleListening(){
 }
 
 function startListening(viaSpace){
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const SR = getSpeechRecognition();
   if(!SR || phase !== 'turn' || !gameState || gameState.gameOver) return;
-  lastAnswerWasTyped = false;
+  if(gameState.currentIndex !== null) typedPlayers.delete(gameState.currentIndex);
   // The mic press is a user gesture, so it is where the AudioContext is
   // allowed to be created or resumed. Browsers block autoplay otherwise.
   ensureAudio();
@@ -298,7 +306,7 @@ function startListening(viaSpace){
     // another answer) belongs to a finished turn and must not be scored.
     if(startedTurn !== turnId || phase !== 'turn') return;
     micScored = true;
-    handleAnswer(pickBestAlternative(event.results[0]));
+    handleAnswer(pickBestAlternative(event.results[0], currentAnswers()));
   };
   // onerror is always followed by onend, which would reset the hint and hide the
   // reason. Keep whatever the error handler wrote.
@@ -397,7 +405,7 @@ document.addEventListener('keydown', (e) => {
   if(e.code !== 'Space') return;
   if(!isActivePlayPhase() || isTypingTarget(e.target)) return;
   if(e.ctrlKey || e.metaKey || e.altKey) return;
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const SR = getSpeechRecognition();
   if(!SR) return;
   // Prevent page scrolling and prevent Space from triggering a synthetic click
   // if the mic button happens to have focus.
@@ -430,7 +438,7 @@ function submitManual(){
   if(phase !== 'turn') return;
   const input = document.getElementById('manual-input');
   if(!input.value.trim()) return;
-  lastAnswerWasTyped = true;
+  if(gameState && gameState.currentIndex !== null) typedPlayers.add(gameState.currentIndex);
   // A typed answer is submitted by the same click/keypress gesture the mic
   // uses, so unlock audio here too.
   ensureAudio();
@@ -447,48 +455,11 @@ function currentAnswers(){
   return CATEGORIES[selectedCategoryIndex].answers;
 }
 
-// The recognizer is asked for maxAlternatives guesses, ranked by its own
-// confidence. Take the highest-ranked one that is actually a valid answer in this
-// category, and otherwise fall back to its top guess so that a rejection quotes
-// what the player was actually heard to say.
-function pickBestAlternative(result){
-  for(let i = 0; i < result.length; i++){
-    if(matchAnswer(result[i].transcript, currentAnswers())) return result[i].transcript;
-  }
-  return result[0].transcript;
-}
-
 // ---------- GAME LOGIC ----------
 function handleAnswer(raw){
   if(phase !== 'turn' || !gameState || gameState.gameOver) return;
-  const answer = matchAnswer(raw, currentAnswers());
-
-  if(!answer){
-    recordTurn({
-      outcome: 'invalid',
-      raw,
-      canonical: null,
-      reasonPrefix: `"${raw}" ei ole tämän kategorian listalla.`
-    });
-    return;
-  }
-
-  if(gameState.usedAnswers.has(answer)){
-    recordTurn({
-      outcome: 'duplicate',
-      raw,
-      canonical: null,
-      reasonPrefix: `${capitalize(answer)} on jo sanottu!`
-    });
-    return;
-  }
-
-  recordTurn({
-    outcome: 'ok',
-    raw,
-    canonical: answer,
-    reasonPrefix: null
-  });
+  const matched = matchAnswer(raw, currentAnswers());
+  recordTurn(classifyAnswer(raw, matched, gameState.usedAnswers));
 }
 
 // The single path every completed turn takes (accepted, invalid, duplicate or
@@ -531,15 +502,8 @@ function finishGame(){
   stopListening();
   showScreen('winner-screen');
 
-  const active = gameState.players.filter(p => !p.eliminated);
   const winnerText = document.getElementById('winner-text');
-  if(gameState.endReason === 'all_answered'){
-    winnerText.textContent = active.length === 1
-      ? `🏆 ${active[0].name} voitti! Kaikki vastaukset sanottu.`
-      : `🏆 Kaikki vastaukset sanottu!`;
-  } else {
-    winnerText.textContent = `🏆 ${active[0].name} voitti!`;
-  }
+  winnerText.textContent = winnerHeadline(gameState);
 
   // When the match ends on a red card (e.g. only 2 players left), the game
   // screen hides immediately; surface the exact same elimination reason here.
@@ -644,11 +608,11 @@ function startTurn(durationMs){
   // mic or move focus.
   if(phase !== 'turn') return;
 
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const SR = getSpeechRecognition();
   if(spacePhysicallyDown && SR && !isTypingTarget(document.activeElement)){
     spaceHolding = true;
     startListening(true);
-  } else if(lastAnswerWasTyped || !SR){
+  } else if(typedPlayers.has(gameState.currentIndex) || !SR){
     document.getElementById('manual-input').focus();
   }
 }
@@ -711,11 +675,7 @@ function pauseGame(){
   turnId += 1;
   pausedFromPhase = phase;
   phase = 'paused';
-  rewindsInPause = 0;
-  historyModifiedInPause = false;
-  pendingOverrideText = null;
-  lastSyncedPauseEntry = null;
-  document.getElementById('pause-answer-input').value = '';
+  resetPauseState();
   showGameStage('paused');
   renderPausePanel();
 }
@@ -727,11 +687,7 @@ function openPauseFromWinner(){
   spacePhysicallyDown = false;
   pausedFromPhase = 'winner';
   phase = 'paused';
-  rewindsInPause = 0;
-  historyModifiedInPause = false;
-  pendingOverrideText = null;
-  lastSyncedPauseEntry = null;
-  document.getElementById('pause-answer-input').value = '';
+  resetPauseState();
   showScreen('game-screen');
   showGameStage('paused');
   renderScoreboard();
@@ -762,21 +718,6 @@ function resumeGame(){
     // than returning early while phase is still 'paused'.
     startTurn(Math.max(0, remainingMs));
   }
-}
-
-function describeEntry(entry){
-  const name = playerNames[entry.playerIndex] || '?';
-  let detail;
-  if(entry.outcome === 'ok'){
-    detail = `Hyväksytty (${capitalize(entry.canonical)})`;
-  } else if(entry.outcome === 'timeout'){
-    detail = 'Aika loppui (varoitus)';
-  } else if(entry.outcome === 'duplicate'){
-    detail = `Toistettu vastaus: "${entry.raw}" (varoitus)`;
-  } else {
-    detail = `Hylätty vastaus: "${entry.raw}" (varoitus)`;
-  }
-  return `Kierros ${entry.round} — ${name}: ${detail}`;
 }
 
 function renderPausePanel(messageText){
@@ -811,7 +752,7 @@ function renderPausePanel(messageText){
       lastSyncedPauseEntry = last;
       document.getElementById('pause-answer-input').value = last.raw ? last.raw : '';
     }
-    detailsEl.textContent = describeEntry(last);
+    detailsEl.textContent = describeEntry(last, playerNames);
     undoBtn.disabled = rewindsInPause >= maxRewinds();
     if(last.outcome === 'ok'){
       markOkBtn.classList.add('hidden');
@@ -862,75 +803,51 @@ function markLastEntryOk(){
   const last = history[history.length - 1];
   if(last.outcome === 'ok') return;
 
-  const candidate = document.getElementById('pause-answer-input').value.trim();
-  if(!candidate){
-    renderPausePanel('Kirjoita ensin, mitä pelaaja sanoi.');
-    return;
-  }
-
+  const candidate = document.getElementById('pause-answer-input').value;
   const prevUsed = deriveGameState(playerNames, history.slice(0, -1), currentAnswers().length).usedAnswers;
-  const matched = matchAnswer(candidate, currentAnswers());
+  const decision = evaluateModeratorAccept(candidate, prevUsed, {
+    match: (w) => matchAnswer(w, currentAnswers()),
+    normalize,
+    hasLetters
+  });
 
-  if(matched){
-    if(prevUsed.has(matched)){
-      pendingOverrideText = null;
-      renderPausePanel(`${capitalize(matched)} on jo sanottu — ei voida hyväksyä.`);
-      return;
-    }
-    history = editLastEntry(history, {
-      outcome: 'ok',
-      raw: candidate,
-      canonical: matched,
-      reasonPrefix: null,
-      override: false
-    });
+  if(decision.status === 'accept'){
+    history = editLastEntry(history, decision.entryPatch);
     historyModifiedInPause = true;
     pendingOverrideText = null;
     document.getElementById('pause-answer-input').value = '';
     syncDerivedState();
-    renderPausePanel(`${capitalize(matched)} merkitty oikeaksi.`);
+    renderPausePanel(decision.message);
     return;
   }
 
-  const norm = normalize(candidate);
-  if(!hasLetters(norm)){
-    pendingOverrideText = null;
-    renderPausePanel('Vastauksessa pitää olla kirjaimia.');
-    return;
-  }
-  if(prevUsed.has(norm)){
-    pendingOverrideText = null;
-    renderPausePanel(`${capitalize(norm)} on jo sanottu — ei voida hyväksyä.`);
+  if(decision.status === 'needs_override'){
+    pendingOverrideText = decision.pendingText;
+    renderPausePanel(decision.message);
     return;
   }
 
-  pendingOverrideText = candidate;
-  renderPausePanel(`"${candidate}" ei ole kategorian listalla. Voit hyväksyä sen silti.`);
+  pendingOverrideText = null;
+  renderPausePanel(decision.message);
 }
 
 function overrideLastEntryOk(){
   if(phase !== 'paused' || history.length === 0 || !pendingOverrideText) return;
-  const norm = normalize(pendingOverrideText);
   const prevUsed = deriveGameState(playerNames, history.slice(0, -1), currentAnswers().length).usedAnswers;
-  if(!hasLetters(norm) || prevUsed.has(norm)){
+  const decision = evaluateModeratorOverride(pendingOverrideText, prevUsed, { normalize, hasLetters });
+
+  if(decision.status !== 'accept'){
     pendingOverrideText = null;
-    renderPausePanel('Vastausta ei voi hyväksyä (tyhjä tai jo sanottu).');
+    renderPausePanel(decision.message);
     return;
   }
 
-  const raw = pendingOverrideText;
-  history = editLastEntry(history, {
-    outcome: 'ok',
-    raw,
-    canonical: norm,
-    reasonPrefix: null,
-    override: true
-  });
+  history = editLastEntry(history, decision.entryPatch);
   historyModifiedInPause = true;
   pendingOverrideText = null;
   document.getElementById('pause-answer-input').value = '';
   syncDerivedState();
-  renderPausePanel(`"${capitalize(norm)}" hyväksytty poikkeuksena.`);
+  renderPausePanel(decision.message);
 }
 
 function markLastEntryWrong(){
@@ -1069,5 +986,3 @@ function renderScoreboard(){
     board.appendChild(row);
   });
 }
-
-function capitalize(s){ return s.charAt(0).toUpperCase() + s.slice(1); }

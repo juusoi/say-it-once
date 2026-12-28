@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 
-const { normalize, hasLetters, levenshtein, stemOf, matchAnswer, validateCategories } = require('../js/matching.js');
+const { normalize, hasLetters, levenshtein, stemOf, matchAnswer, pickBestAlternative, validateCategories } = require('../js/matching.js');
 const { defaultCategories } = require('../js/categories.js');
 
 const CITIES = defaultCategories()[0].answers;
@@ -32,6 +32,13 @@ test('hasLetters requires at least one letter surviving normalize', () => {
   for(const ok of ['a', 'Helsinki', 'Åbo', 'Iso-Britannia', 'ä']){
     assert.equal(hasLetters(ok), true, `expected true for ${JSON.stringify(ok)}`);
   }
+});
+
+test('normalize folds decomposed Unicode (NFD) to NFC so Finnish letters survive', () => {
+  assert.equal(normalize('Jyväskylä'.normalize('NFD')), 'jyväskylä');
+  assert.equal(normalize('Åbo'.normalize('NFD')), 'åbo');
+  assert.equal(normalize('Öljy'.normalize('NFD')), 'öljy');
+  assert.equal(match('Jyväskylässä'.normalize('NFD')), 'jyväskylä');
 });
 
 test('levenshtein counts single edits of each kind', () => {
@@ -177,6 +184,32 @@ test('the fuzzy fallback still absorbs one edit on longer names', () => {
 test('a wrong first letter is never a fuzzy match', () => {
   assert.equal(match('kuopiu'), 'kuopio');
   assert.equal(match('tuopio'), null, 'same distance, wrong initial sound');
+});
+
+test('pins current loose stem matching on short city names (FINDINGS.md H)', () => {
+  // Bare "poro" is rejected by the fuzzy threshold floor, while three-character
+  // stems ("por" for pori, "kot" for kotka) still accept inflected forms here.
+  assert.equal(match('poro'), null);
+  assert.equal(match('poron'), 'pori');
+  assert.equal(match('porolla'), 'pori');
+  assert.equal(match('kotiin'), 'kotka');
+});
+
+test('pickBestAlternative selects the highest-ranked valid match or falls back to top guess', () => {
+  assert.equal(
+    pickBestAlternative([{ transcript: 'porvoo x' }, { transcript: 'porvoossa' }], CITIES),
+    'porvoossa'
+  );
+  assert.equal(
+    pickBestAlternative([{ transcript: 'turku' }, { transcript: 'helsinki' }], CITIES),
+    'turku'
+  );
+  assert.equal(
+    pickBestAlternative([{ transcript: 'foo' }, { transcript: 'bar' }], CITIES),
+    'foo'
+  );
+  assert.equal(pickBestAlternative(['invalid', 'lahdessa'], CITIES), 'lahdessa');
+  assert.equal(pickBestAlternative([], CITIES), '');
 });
 
 // ---------------------------------------------------------------------------
