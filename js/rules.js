@@ -39,6 +39,11 @@ function answerCountLabel(count){
   return `${count} ${count === 1 ? 'vastaus' : 'vastausta'}`;
 }
 
+// Finnish singular only at exactly one: "1 sana sanottu" vs "0 sanaa sanottu" / "2 sanaa sanottu".
+function usedWordCountLabel(count){
+  return `${count} ${count === 1 ? 'sana' : 'sanaa'} sanottu`;
+}
+
 // Shown on the end-of-game screen when the final elimination ends the match
 // (e.g. down to two players), so the reason for the decisive red card is not
 // hidden by the immediate screen switch.
@@ -344,6 +349,141 @@ function winnerHeadline(state){
   return `${active[0].name} voitti!`;
 }
 
+// ---------- SWEAR JAR (HIDDEN RESULTS SUMMARY) ----------
+// Derived purely from turn `history` with no mutable state so corrections made
+// from "Korjaa viimeisiä vuoroja" recompute the jar automatically when results
+// are shown again. Matching is strict whole-word lookup (no prefix, stem or
+// fuzzy matching) so safe words such as "vitamiini" are never falsely fined.
+const resolveNormalize = typeof normalize === 'function'
+  ? normalize
+  : require('./matching.js').normalize;
+
+const SWEAR_PRICES = Object.freeze({
+  // 1 mk
+  hitto: 1, hiton: 1, hittoon: 1, hitot: 1,
+  hemmetti: 1, hemmetin: 1, hemmettiin: 1,
+  pahus: 1, pahuksen: 1,
+  himputti: 1, himputin: 1,
+  hitsi: 1, hitsin: 1, hitsit: 1,
+  // 5 mk
+  perkele: 5, perkeleen: 5, perkeleet: 5, perkeleitä: 5, perkeleesti: 5,
+  saatana: 5, saatanan: 5, saatanat: 5, saatanasti: 5,
+  helvetti: 5, helvetin: 5, helvettiin: 5, helvetissä: 5, helvetistä: 5, helvetisti: 5,
+  paska: 5, paskan: 5, paskaa: 5, paskat: 5, paskaan: 5, paskassa: 5, paskasta: 5, paskaksi: 5,
+  jumalauta: 5,
+  // 10 mk
+  vittu: 10, vitun: 10, vittuun: 10, vittujen: 10, vittua: 10, vitut: 10, vitussa: 10, vitusta: 10, vitusti: 10
+});
+
+const MASKED_SWEAR_FINE = 5;
+const MASKED_SWEAR_RE = /^[a-zäöå]\*{2,}$/;
+const SWEAR_JAR_MAX_COINS = 12;
+
+// Finnish singular only at exactly one: "1 kirosana" vs "0 kirosanaa" / "2 kirosanaa".
+function swearCountLabel(count){
+  return `${count} ${count === 1 ? 'kirosana' : 'kirosanaa'}`;
+}
+
+function inspectAnswerSwears(raw){
+  if(typeof raw !== 'string' || !raw.trim()) return { fine: 0, count: 0 };
+  const tokens = raw.trim().split(/[\s,.;:!?()[\]"'“”’‘—–/]+/).filter(Boolean);
+  let fine = 0;
+  let count = 0;
+
+  for(const token of tokens){
+    // Check Chrome-style masked tokens (e.g. "p******") before normalize(),
+    // because normalize() strips asterisks.
+    if(MASKED_SWEAR_RE.test(token.normalize('NFC').toLowerCase())){
+      fine += MASKED_SWEAR_FINE;
+      count += 1;
+      continue;
+    }
+    const norm = resolveNormalize(token);
+    if(!norm) continue;
+    for(const word of norm.split(/\s+/)){
+      if(Object.hasOwn(SWEAR_PRICES, word)){
+        fine += SWEAR_PRICES[word];
+        count += 1;
+      }
+    }
+  }
+
+  return { fine, count };
+}
+
+function fineForAnswer(raw){
+  return inspectAnswerSwears(raw).fine;
+}
+
+function deriveSwearJar(playerNames, history){
+  const byPlayer = playerNames.map((name, playerIndex) => ({
+    name,
+    playerIndex,
+    total: 0,
+    swearCount: 0
+  }));
+  let total = 0;
+  let swearCount = 0;
+  let mostExpensive = null;
+
+  for(const entry of history){
+    const player = byPlayer[entry.playerIndex];
+    if(!player) continue;
+    const { fine, count } = inspectAnswerSwears(entry.raw);
+    if(fine <= 0) continue;
+
+    player.total += fine;
+    player.swearCount += count;
+    total += fine;
+    swearCount += count;
+
+    // Strict > ensures the earliest turn wins on a tie.
+    if(!mostExpensive || fine > mostExpensive.fine){
+      mostExpensive = {
+        answer: entry.raw,
+        playerName: player.name,
+        playerIndex: player.playerIndex,
+        fine
+      };
+    }
+  }
+
+  const players = byPlayer
+    .filter(p => p.total > 0)
+    .sort((a, b) => (b.total - a.total) || (a.playerIndex - b.playerIndex));
+
+  const topDonors = players.length === 0
+    ? []
+    : players
+      .filter(p => p.total === players[0].total)
+      .sort((a, b) => a.playerIndex - b.playerIndex);
+
+  const coins = total > 0 ? Math.min(SWEAR_JAR_MAX_COINS, Math.ceil(total / 5)) : 0;
+
+  return {
+    total,
+    swearCount,
+    coins,
+    players,
+    topDonors,
+    mostExpensive
+  };
+}
+
+function formatTopDonorsLine(topDonors){
+  if(!topDonors || topDonors.length === 0) return '';
+  if(topDonors.length === 1){
+    return `Suurin lahjoittaja: ${topDonors[0].name} (${topDonors[0].total} mk)`;
+  }
+  const names = topDonors.map(p => p.name).join(', ');
+  return `Suurimmat lahjoittajat: ${names} (${topDonors[0].total} mk)`;
+}
+
+function formatMostExpensiveLine(mostExpensive){
+  if(!mostExpensive) return '';
+  return `Kallein vastaus: "${mostExpensive.answer}" (${mostExpensive.playerName}, ${mostExpensive.fine} mk)`;
+}
+
 // No-op in the browser; a real CommonJS module in Node.
 if(typeof module !== 'undefined'){
   module.exports = {
@@ -351,6 +491,7 @@ if(typeof module !== 'undefined'){
     warningCountLabel,
     warningMessage,
     answerCountLabel,
+    usedWordCountLabel,
     eliminationReasonMessage,
     rankPlayers,
     deriveGameState,
@@ -362,6 +503,12 @@ if(typeof module !== 'undefined'){
     evaluateModeratorAccept,
     evaluateModeratorOverride,
     describeEntry,
-    winnerHeadline
+    winnerHeadline,
+    SWEAR_PRICES,
+    swearCountLabel,
+    fineForAnswer,
+    deriveSwearJar,
+    formatTopDonorsLine,
+    formatMostExpensiveLine
   };
 }

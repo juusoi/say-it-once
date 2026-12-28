@@ -40,6 +40,16 @@ let turnId = 0;
 let audioCtx = null;
 // Kept outside resetGameState() so muting once persists across rematches.
 let soundMuted = false;
+let previousWarnings = [];
+const recentCardChips = new Map();
+let celebrationRafId = null;
+
+function retriggerClass(el, className){
+  if(!el) return;
+  el.classList.remove(className);
+  el.getBoundingClientRect();
+  el.classList.add(className);
+}
 
 // ---------- SETUP SCREEN ----------
 function syncCategoryTileSelection(){
@@ -112,9 +122,9 @@ function createCloseIcon(){
   return svg;
 }
 
-function addPlayerInput(name=""){
+function addPlayerInput(name="", animate=false){
   const row = document.createElement('div');
-  row.className = 'player-row';
+  row.className = animate ? 'player-row row-enter' : 'player-row';
 
   const input = document.createElement('input');
   input.type = 'text';
@@ -128,7 +138,7 @@ function addPlayerInput(name=""){
     if(i < all.length - 1){
       all[i + 1].focus();
     } else if(input.value.trim() !== ''){
-      const nextInput = addPlayerInput();
+      const nextInput = addPlayerInput("", true);
       nextInput.focus();
     } else if(all.filter(el => el.value.trim() !== '').length >= 2){
       startGame();
@@ -171,7 +181,7 @@ document.getElementById('pause-answer-input').addEventListener('input', () => {
 
 // Wire all buttons via addEventListener instead of inline onclick= so the
 // CSP can enforce script-src 'self' without 'unsafe-inline'.
-document.getElementById('btn-add-player').addEventListener('click', () => addPlayerInput());
+document.getElementById('btn-add-player').addEventListener('click', () => addPlayerInput("", true));
 document.getElementById('btn-open-admin').addEventListener('click', openAdmin);
 document.getElementById('btn-start-game').addEventListener('click', startGame);
 document.getElementById('btn-close-admin').addEventListener('click', closeAdmin);
@@ -186,6 +196,8 @@ document.getElementById('btn-override-ok').addEventListener('click', overrideLas
 document.getElementById('btn-mark-wrong').addEventListener('click', markLastEntryWrong);
 document.getElementById('btn-resume').addEventListener('click', resumeGame);
 document.getElementById('btn-quit').addEventListener('click', quitGame);
+document.getElementById('btn-confirm-quit').addEventListener('click', confirmQuitGame);
+document.getElementById('btn-cancel-quit').addEventListener('click', cancelQuitConfirm);
 document.getElementById('btn-new-game').addEventListener('click', resetGame);
 document.getElementById('btn-pause-from-winner').addEventListener('click', openPauseFromWinner);
 
@@ -197,6 +209,7 @@ document.getElementById('version-line').textContent = `Versio ${APP_VERSION}`;
 // "your browser has no speech recognition" is useful before anyone commits to a game.
 checkSpeechSupport();
 syncMuteUI();
+renderMicHint(MIC_IDLE_HINT);
 
 // The admin editor is reachable only at #admin. Nothing is hidden for security
 // -- it is client-side and persists nothing -- but a raw JSON textarea is not
@@ -211,6 +224,7 @@ window.addEventListener('hashchange', syncAdminVisibility);
 // The one place that switches screens. data-screen lets the stylesheet use the
 // full laptop width for the game without a class per screen.
 function showScreen(id){
+  if(id !== 'winner-screen') stopWinnerCelebration();
   for(const screen of ['setup-screen', 'admin-screen', 'game-screen', 'winner-screen']){
     document.getElementById(screen).classList.toggle('hidden', screen !== id);
   }
@@ -218,6 +232,9 @@ function showScreen(id){
   // timer and the scoreboard down.
   document.getElementById('intro').classList.toggle('hidden', id !== 'setup-screen');
   document.body.dataset.screen = id;
+  // Fade game-screen without translating it so header buttons (Tauko/Äänet)
+  // never shift out from under a pointer or click action on game start.
+  retriggerClass(document.getElementById(id), id === 'game-screen' ? 'screen-fade' : 'stage-enter');
 
   // Move focus to a safe non-input landmark so screen-reader and keyboard users
   // land on the active view without trapping Spacebar push-to-talk in #manual-input.
@@ -235,18 +252,43 @@ function showScreen(id){
 
 function syncDerivedState(){
   gameState = deriveGameState(playerNames, history, currentAnswers().length);
+  gameState.players.forEach((p, idx) => {
+    const prev = previousWarnings[idx] || 0;
+    if(p.warnings > prev){
+      recentCardChips.set(idx, p.warnings - 1);
+    } else if(p.warnings < prev){
+      recentCardChips.delete(idx);
+    }
+  });
+  previousWarnings = gameState.players.map(p => p.warnings);
   const indicator = document.getElementById('round-indicator');
   indicator.textContent = gameState.suddenDeath
     ? `Kierros ${gameState.round} · Jatkokierros`
     : `Kierros ${gameState.round}`;
+  const wordsCounter = document.getElementById('used-words-counter');
+  if(wordsCounter){
+    wordsCounter.textContent = usedWordCountLabel(gameState.usedAnswers.size);
+  }
   renderScoreboard();
 }
 
 function showGameStage(stageName){
+  const map = {
+    transition: 'transition-stage',
+    turn: 'turn-stage',
+    paused: 'pause-panel'
+  };
   document.getElementById('transition-stage').classList.toggle('hidden', stageName !== 'transition');
   document.getElementById('turn-stage').classList.toggle('hidden', stageName !== 'turn');
   document.getElementById('pause-panel').classList.toggle('hidden', stageName !== 'paused');
   document.getElementById('pause-btn').classList.toggle('hidden', stageName === 'paused');
+  retriggerClass(document.getElementById(map[stageName]), 'stage-enter');
+}
+
+function setQuitConfirmOpen(open){
+  const show = Boolean(open) && !gameState?.gameOver;
+  document.getElementById('quit-confirm').classList.toggle('hidden', !show);
+  document.getElementById('btn-quit').classList.toggle('hidden', show || Boolean(gameState?.gameOver));
 }
 
 function resetPauseState(){
@@ -255,11 +297,13 @@ function resetPauseState(){
   pendingOverrideText = null;
   lastSyncedPauseEntry = null;
   document.getElementById('pause-answer-input').value = '';
+  document.getElementById('quit-confirm').classList.add('hidden');
 }
 
 function resetGameState(){
   clearTimer();
   stopListening();
+  stopWinnerCelebration();
   phase = 'idle';
   pausedFromPhase = null;
   remainingMs = 0;
@@ -267,9 +311,12 @@ function resetGameState(){
   history = [];
   playerNames = [];
   gameState = null;
+  previousWarnings = [];
+  recentCardChips.clear();
   spacePhysicallyDown = false;
   typedPlayers.clear();
   document.getElementById('turn-stage').classList.remove('urgent');
+  clearSwearJar();
   resetPauseState();
 }
 
@@ -280,9 +327,11 @@ function startGame(){
   const errEl = document.getElementById('setup-error');
   if(error){
     errEl.textContent = error;
+    retriggerClass(errEl, 'shake');
     return;
   }
   errEl.textContent = '';
+  ensureAudio();
   resetGameState();
   playerNames = names;
   syncDerivedState();
@@ -294,11 +343,23 @@ function startGame(){
   checkSpeechSupport();
 }
 
-// Leaving mid-game throws the turn history away, so ask first. Player names
+// Leaving mid-game throws the turn history away, so confirm inline. Player names
 // stay filled in on the setup screen.
 function quitGame(){
   if(phase !== 'paused' || !gameState || gameState.gameOver) return;
-  if(confirm('Lopetetaanko peli? Tätä peliä ei voi enää jatkaa.')) resetGame();
+  setQuitConfirmOpen(true);
+  document.getElementById('btn-cancel-quit').focus();
+}
+
+function cancelQuitConfirm(){
+  if(phase !== 'paused') return;
+  setQuitConfirmOpen(false);
+  document.getElementById('btn-quit').focus();
+}
+
+function confirmQuitGame(){
+  if(phase !== 'paused' || !gameState || gameState.gameOver) return;
+  resetGame();
 }
 
 function resetGame(){
@@ -359,14 +420,33 @@ const SPEECH_ERRORS = {
   'no-speech': "En kuullut mitään — yritä uudelleen tai kirjoita."
 };
 
-function setMicUI(listening, hintText){
+function renderMicHint(hintText){
+  const hint = document.getElementById('mic-hint');
+  if(hintText === MIC_IDLE_HINT && getSpeechRecognition()){
+    const kbd = document.createElement('kbd');
+    kbd.className = 'keycap';
+    kbd.textContent = 'välilyöntiä';
+    hint.replaceChildren(
+      document.createTextNode('Paina nappia tai pidä '),
+      kbd,
+      document.createTextNode(' pohjassa puhuessasi')
+    );
+    return;
+  }
+  hint.textContent = hintText;
+}
+
+function setMicUI(listening, hintText, processing = false){
   const btn = document.getElementById('mic-btn');
   btn.classList.toggle('listening', listening);
+  btn.classList.toggle('processing', !listening && processing);
   btn.setAttribute('aria-pressed', listening ? 'true' : 'false');
   btn.setAttribute('aria-label', listening ? 'Lopeta kuuntelu' : 'Käynnistä mikrofoni');
-  document.getElementById('mic-state').textContent = listening ? 'Mikrofoni päällä' : 'Mikrofoni pois';
+  document.getElementById('mic-state').textContent = listening
+    ? 'Mikrofoni päällä'
+    : processing ? 'Tunnistetaan…' : 'Mikrofoni pois';
   if(hintText !== undefined){
-    document.getElementById('mic-hint').textContent = hintText;
+    renderMicHint(hintText);
   }
 }
 
@@ -393,7 +473,7 @@ function startListening(viaSpace){
   if(recognizer){
     if(micStopping){
       queuedListen = viaSpace ? 'space' : 'button';
-      setMicUI(false, "Hetki, mikrofoni avautuu uudelleen…");
+      setMicUI(false, "Hetki, mikrofoni avautuu uudelleen…", true);
     }
     return;
   }
@@ -472,7 +552,7 @@ function finishListening(){
     micOffTonePlayed = true;
     playTone('mic-off');
   }
-  setMicUI(false, "Hetki, tunnistan puhetta…");
+  setMicUI(false, "Hetki, tunnistan puhetta…", true);
   try{ recognizer.stop(); } catch { /* already stopped */ }
 }
 
@@ -512,6 +592,25 @@ function isActivePlayPhase(){
 // soon as the turn begins, while ignoring key repeats. Ignored when typing in
 // an input so multi-word manual answers still accept spaces.
 document.addEventListener('keydown', (e) => {
+  if(e.code === 'Escape'){
+    if(e.ctrlKey || e.metaKey || e.altKey) return;
+    if(isTypingTarget(e.target)) return;
+    if(document.getElementById('game-screen').classList.contains('hidden')) return;
+    if(phase === 'paused'){
+      e.preventDefault();
+      if(!document.getElementById('quit-confirm').classList.contains('hidden')){
+        cancelQuitConfirm();
+      } else {
+        resumeGame();
+      }
+      return;
+    }
+    if(isActivePlayPhase()){
+      e.preventDefault();
+      pauseGame();
+    }
+    return;
+  }
   if(e.code !== 'Space') return;
   if(!isActivePlayPhase() || isTypingTarget(e.target)) return;
   if(e.ctrlKey || e.metaKey || e.altKey) return;
@@ -627,6 +726,8 @@ function finishGame(){
   }
 
   renderResults();
+  playTone('victory');
+  startWinnerCelebration();
 }
 
 function renderResults(){
@@ -662,6 +763,51 @@ function renderResults(){
     card.append(header, answersEl);
     list.appendChild(card);
   });
+
+  renderSwearJar();
+}
+
+function clearSwearJar(){
+  const jar = document.getElementById('swear-jar');
+  if(!jar) return;
+  jar.classList.add('hidden');
+  document.getElementById('swear-jar-heading').textContent = '';
+  document.getElementById('swear-jar-count').textContent = '';
+  document.getElementById('swear-jar-players').replaceChildren();
+  document.getElementById('swear-jar-top-donor').textContent = '';
+  document.getElementById('swear-jar-most-expensive').textContent = '';
+  for(const coin of jar.querySelectorAll('.jar-coin')){
+    coin.classList.remove('visible');
+  }
+}
+
+function renderSwearJar(){
+  const stats = deriveSwearJar(playerNames, history);
+  if(stats.total <= 0){
+    clearSwearJar();
+    return;
+  }
+
+  const jar = document.getElementById('swear-jar');
+  clearSwearJar();
+  document.getElementById('swear-jar-heading').textContent = `Kirosanapurkki: ${stats.total} mk`;
+  document.getElementById('swear-jar-count').textContent = `Kirosanoja: ${swearCountLabel(stats.swearCount)}`;
+
+  const list = document.getElementById('swear-jar-players');
+  for(const player of stats.players){
+    const li = document.createElement('li');
+    li.textContent = `${player.name}: ${player.total} mk`;
+    list.appendChild(li);
+  }
+
+  document.getElementById('swear-jar-top-donor').textContent = formatTopDonorsLine(stats.topDonors);
+  document.getElementById('swear-jar-most-expensive').textContent = formatMostExpensiveLine(stats.mostExpensive);
+
+  const coins = jar.querySelectorAll('.jar-coin');
+  for(let i = 0; i < coins.length && i < stats.coins; i++){
+    coins[i].classList.add('visible');
+  }
+  jar.classList.remove('hidden');
 }
 
 // ---------- PHASE TIMERS (TRANSITION & TURN) ----------
@@ -704,6 +850,7 @@ function startTurn(durationMs){
 
   phase = 'turn';
   turnId += 1;
+  recentCardChips.clear();
   showGameStage('turn');
   document.getElementById('announcer').textContent = '';
   // An error hint belongs to the player who got it, not to the next one.
@@ -718,6 +865,7 @@ function startTurn(durationMs){
   // If the turn already expired (e.g. resumed after deadline), do not open the
   // mic or move focus.
   if(phase !== 'turn') return;
+  if(durationMs === undefined) playTone('turn-open');
 
   const SR = getSpeechRecognition();
   if(spacePhysicallyDown && SR && !isTypingTarget(document.activeElement)){
@@ -734,8 +882,10 @@ function updateLedMeter(meterId, remainingSeconds, isUrgent){
   const segs = meter.children;
   for(let i = 0; i < segs.length; i++){
     const lit = i < remainingSeconds;
+    const edge = lit && i === remainingSeconds - 1;
     segs[i].classList.toggle('lit', lit);
     segs[i].classList.toggle('urgent', lit && isUrgent);
+    segs[i].classList.toggle('edge', edge);
   }
 }
 
@@ -755,7 +905,14 @@ function runPhaseTimer(durationMs, timerElId, meterId, onExpire){
       const urgent = phase === 'turn' && seconds <= URGENT_SECONDS;
       timerEl.textContent = `${seconds} s`;
       timerEl.classList.toggle('urgent', urgent);
-      if(phase === 'turn') turnStageEl.classList.toggle('urgent', urgent);
+      if(phase === 'transition' && seconds >= 1 && seconds <= 3){
+        retriggerClass(timerEl, 'tick-pop');
+        playTone('handoff-tick');
+      }
+      if(phase === 'turn'){
+        turnStageEl.classList.toggle('urgent', urgent);
+        if(urgent && seconds >= 1) playTone('urgent-tick');
+      }
       updateLedMeter(meterId, seconds, urgent);
     }
     if(remainingMs <= 0){
@@ -802,6 +959,7 @@ function pauseGame(){
   pausedFromPhase = phase;
   phase = 'paused';
   document.getElementById('turn-stage').classList.remove('urgent');
+  clearSwearJar();
   resetPauseState();
   showGameStage('paused');
   renderPausePanel();
@@ -856,7 +1014,7 @@ function renderPausePanel(messageText){
     summaryEl.textContent = `Seuraavaksi vuorossa: ${nextName}`;
   }
   document.getElementById('btn-resume').textContent = gameState.gameOver ? 'Näytä tulokset' : 'Jatka peliä';
-  document.getElementById('btn-quit').classList.toggle('hidden', gameState.gameOver);
+  setQuitConfirmOpen(false);
 
   const last = history.length > 0 ? history[history.length - 1] : null;
   const detailsEl = document.getElementById('pause-entry-details');
@@ -1001,19 +1159,28 @@ function markLastEntryWrong(){
 const SIGNAL_LABELS = { ok: 'Oikein', warn: 'Keltainen kortti', red: 'Punainen kortti' };
 
 function showLastTurn(kind, text){
+  const lastTurnEl = document.getElementById('last-turn');
+  const stageEl = document.getElementById('transition-stage');
   document.getElementById('signal').className = 'signal ' + kind;
   document.getElementById('signal-label').textContent = SIGNAL_LABELS[kind];
   document.getElementById('feedback').textContent = text;
   // #feedback is still inside a hidden stage at this point, and screen readers
   // ignore changes in hidden live regions. #announcer is always rendered.
   document.getElementById('announcer').textContent = text;
-  document.getElementById('last-turn').classList.remove('hidden');
+  lastTurnEl.classList.remove('hidden', 'verdict-ok', 'verdict-warn', 'verdict-red');
+  lastTurnEl.classList.add('verdict-' + kind);
+  stageEl.classList.remove('verdict-ok', 'verdict-warn', 'verdict-red');
+  stageEl.classList.add('verdict-' + kind);
+  retriggerClass(lastTurnEl, 'animate');
   playTone(kind);
 }
 
 // For a new game, and after edits in the pause panel make the text untrue.
 function clearLastTurn(){
-  document.getElementById('last-turn').classList.add('hidden');
+  const lastTurnEl = document.getElementById('last-turn');
+  lastTurnEl.classList.add('hidden');
+  lastTurnEl.classList.remove('verdict-ok', 'verdict-warn', 'verdict-red', 'animate');
+  document.getElementById('transition-stage').classList.remove('verdict-ok', 'verdict-warn', 'verdict-red');
   document.getElementById('announcer').textContent = '';
   document.getElementById('feedback').textContent = '';
 }
@@ -1044,49 +1211,170 @@ function syncMuteUI(){
   document.getElementById('mute-label').textContent = soundMuted ? 'Mykistetty' : 'Äänet';
 }
 
-// Tones are synthesised with oscillators -- no audio files, no libraries.
-// Everything is wrapped so a missing or blocked AudioContext fails silently,
-// leaving the light as the signal.
+// Tones are synthesised with filtered oscillators -- no audio files, no
+// libraries. Everything is wrapped so a missing or blocked AudioContext fails
+// silently, leaving the light as the signal.
 function playTone(kind){
   try{
     if(soundMuted || !audioCtx) return;
     const now = audioCtx.currentTime;
     if(kind === 'ok'){
-      // A short two-note rising chime.
-      tone(now, 660, 0.12, 0.18);
-      tone(now + 0.1, 880, 0.14, 0.18);
+      // Warm two-note studio chime with a soft octave shimmer.
+      voice(now, 587.33, 0.22, 0.14, { type: 'triangle', cutoff: 2600 });
+      voice(now, 1174.66, 0.18, 0.045, { type: 'sine', cutoff: 3400 });
+      voice(now + 0.09, 880, 0.3, 0.15, { type: 'triangle', cutoff: 2800 });
+      voice(now + 0.09, 1760, 0.24, 0.04, { type: 'sine', cutoff: 3800 });
     } else if(kind === 'warn'){
-      // A single flat warning blip.
-      tone(now, 330, 0.28, 0.22, 'square');
+      // Filtered, woody double-tone studio buzzer.
+      voice(now, 290, 0.13, 0.15, { type: 'triangle', cutoff: 950 });
+      voice(now, 220, 0.13, 0.1, { type: 'sawtooth', cutoff: 650 });
+      voice(now + 0.12, 245, 0.22, 0.15, { type: 'triangle', cutoff: 820 });
     } else if(kind === 'red'){
-      // A distinct two-note descent, lower and longer.
-      tone(now, 300, 0.2, 0.24, 'sawtooth');
-      tone(now + 0.18, 160, 0.36, 0.24, 'sawtooth');
+      // Deeper resonant studio horn descent.
+      voice(now, 275, 0.24, 0.16, { type: 'sawtooth', cutoff: 680, endFreq: 255 });
+      voice(now, 137.5, 0.26, 0.14, { type: 'triangle', cutoff: 420 });
+      voice(now + 0.19, 165, 0.44, 0.18, { type: 'sawtooth', cutoff: 520, endFreq: 138 });
+      voice(now + 0.19, 82.5, 0.46, 0.15, { type: 'triangle', cutoff: 320 });
     } else if(kind === 'mic-on'){
-      // Short ascending chirp when the mic opens.
-      tone(now, 520, 0.06, 0.12);
-      tone(now + 0.045, 780, 0.08, 0.12);
+      // Crisp broadcast mic-relay ascending cue.
+      voice(now, 520, 0.06, 0.09, { type: 'sine', cutoff: 2200, endFreq: 640 });
+      voice(now + 0.04, 780, 0.08, 0.09, { type: 'triangle', cutoff: 2400 });
     } else if(kind === 'mic-off'){
-      // Short descending chirp when the mic closes.
-      tone(now, 640, 0.06, 0.11);
-      tone(now + 0.045, 420, 0.08, 0.11);
+      // Soft descending mic-relay release.
+      voice(now, 640, 0.055, 0.08, { type: 'sine', cutoff: 2000, endFreq: 480 });
+      voice(now + 0.04, 420, 0.075, 0.075, { type: 'triangle', cutoff: 1600 });
+    } else if(kind === 'handoff-tick'){
+      // Subtle rhythmic studio tick during the 3-2-1 handoff.
+      voice(now, 740, 0.045, 0.055, { type: 'sine', cutoff: 2000, endFreq: 620 });
+    } else if(kind === 'turn-open'){
+      // Crisp soft "on-air" cue when the turn opens.
+      voice(now, 523.25, 0.14, 0.09, { type: 'triangle', cutoff: 2400 });
+      voice(now + 0.055, 783.99, 0.2, 0.1, { type: 'sine', cutoff: 2800 });
+    } else if(kind === 'urgent-tick'){
+      // Restrained final-5-seconds clock tick.
+      voice(now, 920, 0.04, 0.05, { type: 'triangle', cutoff: 2200, endFreq: 760 });
+    } else if(kind === 'victory'){
+      // Warm 3-note studio chord resolving right after the final turn tone.
+      const base = now + 0.26;
+      voice(base, 523.25, 0.65, 0.1, { type: 'triangle', cutoff: 2400 });
+      voice(base + 0.08, 659.25, 0.65, 0.09, { type: 'triangle', cutoff: 2600 });
+      voice(base + 0.16, 783.99, 0.8, 0.1, { type: 'triangle', cutoff: 2800 });
+      voice(base + 0.16, 1046.5, 0.72, 0.05, { type: 'sine', cutoff: 3400 });
     }
   } catch {
     /* audio is best-effort */
   }
 }
 
-function tone(startAt, freq, duration, gain, type){
+function voice(startAt, freq, duration, gain, opts = {}){
   const osc = audioCtx.createOscillator();
   const amp = audioCtx.createGain();
-  osc.type = type || 'sine';
+  osc.type = opts.type || 'sine';
   osc.frequency.setValueAtTime(freq, startAt);
+  if(opts.endFreq){
+    osc.frequency.exponentialRampToValueAtTime(opts.endFreq, startAt + duration);
+  }
   amp.gain.setValueAtTime(0, startAt);
-  amp.gain.linearRampToValueAtTime(gain, startAt + 0.02);
+  amp.gain.linearRampToValueAtTime(gain, startAt + 0.015);
   amp.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
-  osc.connect(amp).connect(audioCtx.destination);
+
+  let tail = osc;
+  if(opts.cutoff && typeof audioCtx.createBiquadFilter === 'function'){
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(opts.cutoff, startAt);
+    tail = osc.connect(filter);
+  }
+  tail.connect(amp).connect(audioCtx.destination);
   osc.start(startAt);
   osc.stop(startAt + duration + 0.02);
+}
+
+// ---------- WINNER CELEBRATION (SUBTLE CHAMPAGNE-GOLD GLINTS) ----------
+function stopWinnerCelebration(){
+  if(celebrationRafId !== null){
+    cancelAnimationFrame(celebrationRafId);
+    celebrationRafId = null;
+  }
+  const canvas = document.getElementById('winner-celebration');
+  if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if(ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+}
+
+function startWinnerCelebration(){
+  stopWinnerCelebration();
+  if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const canvas = document.getElementById('winner-celebration');
+  if(!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if(!ctx) return;
+
+  const rect = canvas.getBoundingClientRect();
+  const width = Math.max(1, Math.round(rect.width || 620));
+  const height = Math.max(1, Math.round(rect.height || 420));
+  canvas.width = width;
+  canvas.height = height;
+
+  const originX = width / 2;
+  const originY = Math.min(82, height * 0.22);
+  const colors = ['#f7c948', '#ffe380', '#fff4cc', '#d4a22c'];
+  const particles = Array.from({ length: 28 }, (_, i) => {
+    const spread = (i / 27) * Math.PI * 1.15 - Math.PI * 1.075;
+    const angle = spread + (Math.random() - 0.5) * 0.22;
+    const speed = 75 + Math.random() * 145;
+    return {
+      x: originX + (Math.random() - 0.5) * 24,
+      y: originY + (Math.random() - 0.5) * 14,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 35,
+      size: 2.2 + Math.random() * 2.6,
+      rot: Math.random() * Math.PI,
+      vrot: (Math.random() - 0.5) * 5,
+      color: colors[i % colors.length],
+      life: 0,
+      maxLife: 1.7 + Math.random() * 0.7
+    };
+  });
+
+  let lastTs = null;
+  const frame = (ts) => {
+    if(lastTs === null) lastTs = ts;
+    const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
+    lastTs = ts;
+
+    ctx.clearRect(0, 0, width, height);
+    let alive = 0;
+    for(const p of particles){
+      p.life += dt;
+      if(p.life >= p.maxLife) continue;
+      alive += 1;
+      p.vy += 170 * dt;
+      p.vx *= 1 - 0.55 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.rot += p.vrot * dt;
+
+      const t = p.life / p.maxLife;
+      const alpha = t < 0.7 ? 1 : (1 - t) / 0.3;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, alpha * 0.85);
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.size, -p.size * 0.45, p.size * 2, p.size * 0.9);
+      ctx.restore();
+    }
+
+    if(alive > 0){
+      celebrationRafId = requestAnimationFrame(frame);
+    } else {
+      ctx.clearRect(0, 0, width, height);
+      celebrationRafId = null;
+    }
+  };
+
+  celebrationRafId = requestAnimationFrame(frame);
 }
 
 function renderScoreboard(){
@@ -1114,10 +1402,14 @@ function renderScoreboard(){
     // text label above is what makes the colour readable without relying on it.
     const cardsEl = document.createElement('div');
     cardsEl.className = 'p-cards';
+    const recentChipIdx = recentCardChips.get(idx);
     for(let i=0;i<2;i++){
       const chip = document.createElement('div');
       const filled = i < p.warnings;
-      chip.className = 'card-chip ' + (!filled ? 'empty' : (i === 0 ? 'yellow' : 'red'));
+      const justEarned = filled && i === recentChipIdx;
+      chip.className = 'card-chip '
+        + (!filled ? 'empty' : (i === 0 ? 'yellow' : 'red'))
+        + (justEarned ? ' just-earned' : '');
       cardsEl.appendChild(chip);
     }
 

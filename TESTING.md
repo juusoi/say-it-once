@@ -151,7 +151,7 @@ existing is what makes turn advance and elimination observable.
   input, or starts the game from an empty trailing row when at least two players are named.
 - Starting with fewer than two named players, or with duplicate player names (case-insensitive),
   is refused with a message above *Aloita peli*.
-- The footer shows *Versio 0.3.0* (the `APP_VERSION` in `js/version.js`), and it stays visible on
+- The footer shows *Versio 0.3.1* (the `APP_VERSION` in `js/version.js`), and it stays visible on
   every screen — setup, game and winner.
 
 ### 2. The three answer paths — the core of the game
@@ -212,23 +212,27 @@ the word in it must be **gone**.
 - Press the mic, then let the timer expire while *Kuuntelen…* is showing: the mic button stops
   pulsing and the mic is released, and a late recognition result does **not** score — the
   timeout is the only warning.
-- **Pause / resume:** tap *Tauko* during either the 5 s transition or the 20 s active turn. The
-  timer freezes, the mic stops, Spacebar push-to-talk is blocked, and `#pause-panel` opens.
-  Tap *Jatka peliä* to resume from the exact remaining time.
+- **Pause / resume:** tap *Tauko* (or press **Escape** outside text inputs) during either the
+  5 s transition or the 20 s active turn. The timer freezes, the mic stops, Spacebar push-to-talk
+  is blocked, and `#pause-panel` opens. Tap *Jatka peliä* (or press **Escape** again) to resume
+  from the exact remaining time.
+- **Word counter:** the game header displays a subtle count pill (e.g. *4 sanaa sanottu*) next to
+  *Kierros N* without ever revealing any previously answered words.
 - **Undo & edit from pause:** from `#pause-panel` (or *Korjaa viimeisiä vuoroja* on the winner
   screen), test *Peru vuoro* (repeatable across turns up to 2 rounds), *Merkitse oikeaksi*
   (auto-match + duplicate check, plus *Hyväksy silti* moderator override for words outside the
   category list), and *Merkitse vääräksi*. Confirm warnings, cards, `usedAnswers`, and turn
   order recompute accurately.
-- **Quit:** *Lopeta peli* in the pause panel asks for confirmation. Cancelling stays paused;
-  accepting returns to setup with the player names still filled in. It is hidden when the pause
-  panel is opened from the results screen, and reappears if turns are rewound to reopen the game.
+- **Quit:** *Lopeta peli* in the pause panel opens an inline confirmation (*Vahvista lopetus* /
+  *Peruuta*, or **Escape** to cancel). Cancelling stays paused; confirming returns to setup with
+  the player names still filled in. It is hidden when the pause panel is opened from the results
+  screen, and reappears if turns are rewound to reopen the game.
 
 ### 5. Sound and light
 
 Each of the three events shows a labelled light on the handoff screen and plays a distinct tone.
-Audio only starts after the first mic press or submitted answer, because the browser requires a
-user gesture.
+Audio unlocks automatically when starting a game (*Aloita peli*), as well as on the first mic
+press or submitted answer.
 
 - Correct answer → green check SVG badge, label *Oikein*, pleasant two-note chime.
 - Yellow warning (invalid, duplicate **or** timeout) → yellow card SVG badge, label *Keltainen kortti*,

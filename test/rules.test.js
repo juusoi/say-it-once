@@ -8,6 +8,7 @@ const {
   warningCountLabel,
   warningMessage,
   answerCountLabel,
+  usedWordCountLabel,
   eliminationReasonMessage,
   rankPlayers,
   deriveGameState,
@@ -19,7 +20,13 @@ const {
   evaluateModeratorAccept,
   evaluateModeratorOverride,
   describeEntry,
-  winnerHeadline
+  winnerHeadline,
+  SWEAR_PRICES,
+  swearCountLabel,
+  fineForAnswer,
+  deriveSwearJar,
+  formatTopDonorsLine,
+  formatMostExpensiveLine
 } = require('../js/rules.js');
 const { matchAnswer, normalize, hasLetters } = require('../js/matching.js');
 const { defaultCategories } = require('../js/categories.js');
@@ -71,6 +78,13 @@ test('answerCountLabel uses the Finnish singular only at exactly one', () => {
   assert.equal(answerCountLabel(1), '1 vastaus');
   assert.equal(answerCountLabel(2), '2 vastausta');
   assert.equal(answerCountLabel(10), '10 vastausta');
+});
+
+test('usedWordCountLabel uses the Finnish singular only at exactly one', () => {
+  assert.equal(usedWordCountLabel(0), '0 sanaa sanottu');
+  assert.equal(usedWordCountLabel(1), '1 sana sanottu');
+  assert.equal(usedWordCountLabel(2), '2 sanaa sanottu');
+  assert.equal(usedWordCountLabel(15), '15 sanaa sanottu');
 });
 
 test('eliminationReasonMessage pairs the player name with the red card reason', () => {
@@ -542,4 +556,143 @@ test('winnerHeadline formats elimination and all_answered endings', () => {
     }),
     'Kaikki vastaukset sanottu!'
   );
+});
+
+// ---------- SWEAR JAR (HIDDEN RESULTS SUMMARY) ----------
+
+test('swearCountLabel uses the Finnish singular only at exactly one', () => {
+  assert.equal(swearCountLabel(0), '0 kirosanaa');
+  assert.equal(swearCountLabel(1), '1 kirosana');
+  assert.equal(swearCountLabel(2), '2 kirosanaa');
+  assert.equal(swearCountLabel(10), '10 kirosanaa');
+});
+
+test('fineForAnswer returns zero for clean answers, timeouts, and empty input', () => {
+  assert.equal(fineForAnswer('helsinki'), 0);
+  assert.equal(fineForAnswer('porvoossa'), 0);
+  assert.equal(fineForAnswer(null), 0);
+  assert.equal(fineForAnswer(undefined), 0);
+  assert.equal(fineForAnswer(''), 0);
+  assert.equal(fineForAnswer('   '), 0);
+});
+
+test('fineForAnswer prices each tier and explicit inflected forms', () => {
+  assert.equal(SWEAR_PRICES.hitto, 1);
+  assert.equal(SWEAR_PRICES.perkele, 5);
+  assert.equal(SWEAR_PRICES.vittu, 10);
+
+  for(const w of ['hitto', 'hemmetti', 'pahus', 'himputti', 'hitsi', 'hiton']){
+    assert.equal(fineForAnswer(w), 1, `expected 1 mk for "${w}"`);
+  }
+  for(const w of ['perkele', 'saatana', 'helvetti', 'paska', 'jumalauta', 'perkeleen', 'saatanan', 'helvetin', 'paskan']){
+    assert.equal(fineForAnswer(w), 5, `expected 5 mk for "${w}"`);
+  }
+  for(const w of ['vittu', 'vitun', 'vittuun', 'vittujen']){
+    assert.equal(fineForAnswer(w), 10, `expected 10 mk for "${w}"`);
+  }
+});
+
+test('fineForAnswer sums multiple swears and handles case, punctuation, and NFD forms', () => {
+  assert.equal(fineForAnswer('vittu perkele hitto'), 16);
+  assert.equal(fineForAnswer('helvetin saatana'), 10);
+  assert.equal(fineForAnswer('VITTU!'), 10);
+  assert.equal(fineForAnswer('Perkele, saatana...'), 10);
+  assert.equal(fineForAnswer('Hitto?'), 1);
+  assert.equal(fineForAnswer('Vitun, perkeleen!'), 15);
+  assert.equal(fineForAnswer('perkeleitä'.normalize('NFD')), 5);
+  assert.equal(fineForAnswer('paskaa'), 5);
+});
+
+test('fineForAnswer uses whole-word matching so safe words are never fined', () => {
+  for(const w of ['vitamiini', 'paskahousu', 'hittonen', 'satama', 'helvetillinen']){
+    assert.equal(fineForAnswer(w), 0, `expected 0 mk for "${w}"`);
+  }
+});
+
+test('fineForAnswer charges flat 5 mk for single-letter asterisk-masked words only', () => {
+  assert.equal(fineForAnswer('p******'), 5);
+  assert.equal(fineForAnswer('V****!'), 5);
+  assert.equal(fineForAnswer('helsinki s***'), 5);
+  assert.equal(fineForAnswer('p*** s***'), 10);
+  assert.equal(fineForAnswer('***'), 0);
+  assert.equal(fineForAnswer('ab***'), 0);
+  assert.equal(fineForAnswer('123***'), 0);
+});
+
+test('deriveSwearJar returns an empty summary for clean histories', () => {
+  const jar = deriveSwearJar(['Anna', 'Mikko'], [
+    { round: 1, playerIndex: 0, outcome: 'ok', raw: 'helsinki', canonical: 'helsinki' },
+    { round: 1, playerIndex: 1, outcome: 'invalid', raw: 'vitamiini', canonical: null },
+    { round: 2, playerIndex: 0, outcome: 'timeout', raw: null, canonical: null }
+  ]);
+  assert.deepEqual(jar, {
+    total: 0,
+    swearCount: 0,
+    coins: 0,
+    players: [],
+    topDonors: [],
+    mostExpensive: null
+  });
+  assert.equal(formatTopDonorsLine(jar.topDonors), '');
+  assert.equal(formatMostExpensiveLine(jar.mostExpensive), '');
+});
+
+test('deriveSwearJar scales coins at one per 5 mk started, capped at 12', () => {
+  const coinsFor = (raw) => deriveSwearJar(['Anna', 'Mikko'], [
+    { round: 1, playerIndex: 0, outcome: 'invalid', raw, canonical: null }
+  ]).coins;
+
+  assert.equal(coinsFor('hitto'), 1); // 1 mk -> 1 coin
+  assert.equal(coinsFor('perkele'), 1); // 5 mk -> 1 coin
+  assert.equal(coinsFor('perkele hitto'), 2); // 6 mk -> 2 coins
+  assert.equal(coinsFor('vittu vittu vittu vittu vittu vittu'), 12); // 60 mk -> 12 coins
+  assert.equal(coinsFor('vittu vittu vittu vittu vittu vittu vittu perkele'), 12); // 75 mk -> capped at 12
+});
+
+test('deriveSwearJar computes totals, ordering, top donors, ties, and most expensive answer', () => {
+  const names = ['Anna', 'Mikko', 'Liisa'];
+  const history = [
+    { round: 1, playerIndex: 0, outcome: 'invalid', raw: 'perkele saatana', canonical: null }, // Anna: 10 mk, 2 words
+    { round: 1, playerIndex: 1, outcome: 'ok', raw: 'helsinki', canonical: 'helsinki' }, // Mikko: 0 mk
+    { round: 1, playerIndex: 2, outcome: 'invalid', raw: 'Vittu!', canonical: null }, // Liisa: 10 mk, 1 word (earlier 10 mk tie)
+    { round: 2, playerIndex: 0, outcome: 'invalid', raw: 'hitto', canonical: null }, // Anna: +1 mk -> 11 mk
+    { round: 2, playerIndex: 1, outcome: 'timeout', raw: null, canonical: null }, // Mikko: 0 mk
+    { round: 2, playerIndex: 2, outcome: 'invalid', raw: 'hemmetti', canonical: null } // Liisa: +1 mk -> 11 mk
+  ];
+  const jar = deriveSwearJar(names, history);
+
+  assert.equal(jar.total, 22);
+  assert.equal(jar.swearCount, 5);
+  assert.equal(jar.coins, 5);
+  // Only payers, ordered highest first then player order.
+  assert.deepEqual(jar.players.map(p => [p.name, p.total]), [['Anna', 11], ['Liisa', 11]]);
+  // Tie joins names in player order.
+  assert.equal(formatTopDonorsLine(jar.topDonors), 'Suurimmat lahjoittajat: Anna, Liisa (11 mk)');
+  // Tie for most expensive answer picks the earliest turn.
+  assert.equal(formatMostExpensiveLine(jar.mostExpensive), 'Kallein vastaus: "perkele saatana" (Anna, 10 mk)');
+
+  // Single top donor wording when one player leads.
+  const single = deriveSwearJar(names, [
+    ...history,
+    { round: 3, playerIndex: 2, outcome: 'invalid', raw: 'paska', canonical: null } // Liisa -> 16 mk
+  ]);
+  assert.deepEqual(single.players.map(p => [p.name, p.total]), [['Liisa', 16], ['Anna', 11]]);
+  assert.equal(formatTopDonorsLine(single.topDonors), 'Suurin lahjoittaja: Liisa (16 mk)');
+});
+
+test('deriveSwearJar drops totals after undoLastEntry removes a fined turn', () => {
+  const names = ['Anna', 'Mikko'];
+  const history = [
+    { round: 1, playerIndex: 0, outcome: 'ok', raw: 'helsinki', canonical: 'helsinki' },
+    { round: 1, playerIndex: 1, outcome: 'invalid', raw: 'vittu', canonical: null }
+  ];
+  assert.equal(deriveSwearJar(names, history).total, 10);
+
+  const undone = undoLastEntry(history);
+  const after = deriveSwearJar(names, undone);
+  assert.equal(after.total, 0);
+  assert.equal(after.swearCount, 0);
+  assert.equal(after.coins, 0);
+  assert.deepEqual(after.players, []);
+  assert.equal(after.mostExpensive, null);
 });
