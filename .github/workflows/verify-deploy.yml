@@ -1,0 +1,121 @@
+name: Verify live deploy
+
+on:
+  # Runs after Release finishes on a push to main, outside release.yml's
+  # concurrency group so waiting for podman auto-update never blocks a new
+  # merge or an urgent rollback dispatch.
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
+    branches: [main]
+
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Expected commit SHA in /build.txt (defaults to the dispatched commit).
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-deploy
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    # Skip failed releases and rollback dispatches (where workflow_run.head_sha
+    # is still the old main HEAD rather than the rolled-back commit).
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Verify live deployment
+        env:
+          DEPLOY_URL: ${{ secrets.DEPLOY_URL }}
+          EXPECTED_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.sha || github.sha }}
+        run: |
+          if [ -z "$DEPLOY_URL" ]; then
+            echo "DEPLOY_URL secret is not set; skipping live deploy verification."
+            {
+              echo "### Live deploy check skipped"
+              echo
+              echo "Set the \`DEPLOY_URL\` repository secret (e.g. \`https://game.example.com\`)"
+              echo "in Settings → Secrets and variables → Actions to enable post-deploy verification."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # Never print $DEPLOY_URL or $base; the hostname is kept in a secret
+          # rather than committed to the public repository.
+          base="${DEPLOY_URL%/}"
+          expected_version=$(sed -n "s/^const APP_VERSION = '\([^']*\)';$/\1/p" js/version.js)
+          if [ -z "$expected_version" ]; then
+            echo "::error::Could not read APP_VERSION from js/version.js."
+            exit 1
+          fi
+
+          # podman-auto-update.timer polls every 5 minutes, plus pull and
+          # Notify=healthy startup. 27 attempts × 20 s ≈ 9 minutes.
+          matched_attempt=0
+          last_seen="(no response)"
+          for attempt in $(seq 1 27); do
+            if body=$(curl -fsS --max-time 10 -H 'Cache-Control: no-cache' "$base/build.txt" 2>/dev/null); then
+              served_sha=$(printf '%s' "$body" | tr -d '[:space:]')
+              last_seen="${served_sha:-"(empty)"}"
+              if [ "$served_sha" = "$EXPECTED_SHA" ]; then
+                matched_attempt=$attempt
+                break
+              fi
+              echo "attempt $attempt/27: live build is $last_seen (waiting for $EXPECTED_SHA)"
+            else
+              echo "attempt $attempt/27: /build.txt unreachable"
+            fi
+            if [ "$attempt" -lt 27 ]; then
+              sleep 20
+            fi
+          done
+
+          if [ "$matched_attempt" -eq 0 ]; then
+            echo "::error::Live site did not reach $EXPECTED_SHA within ~9 minutes (last seen: $last_seen)."
+            {
+              echo "### Live deploy check failed"
+              echo
+              echo "- expected SHA: \`$EXPECTED_SHA\`"
+              echo "- last seen: \`$last_seen\`"
+              echo
+              echo "Check \`podman auto-update --dry-run\` and \`journalctl --user -u podman-auto-update.service\` on the server."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          headers=$(curl -fsS --max-time 10 -D- -o /dev/null -H 'Cache-Control: no-cache' "$base/")
+          if ! grep -qi 'content-security-policy' <<< "$headers"; then
+            echo "::error::CSP header is missing on live /."
+            exit 1
+          fi
+          if grep -qi 'unsafe-inline' <<< "$headers"; then
+            echo "::error::CSP header on live / should not allow unsafe-inline."
+            exit 1
+          fi
+
+          version_js=$(curl -fsS --max-time 10 -H 'Cache-Control: no-cache' "$base/js/version.js")
+          if ! grep -qF "const APP_VERSION = '${expected_version}';" <<< "$version_js"; then
+            echo "::error::Live /js/version.js does not match expected APP_VERSION '$expected_version'."
+            exit 1
+          fi
+
+          {
+            echo "### Live deploy verified"
+            echo
+            echo "- commit: \`$EXPECTED_SHA\`"
+            echo "- version: \`$expected_version\`"
+            echo "- matched on attempt: \`$matched_attempt/27\`"
+            echo "- checks: \`/build.txt\`, \`/\` (CSP without \`unsafe-inline\`), \`/js/version.js\`"
+          } >> "$GITHUB_STEP_SUMMARY"

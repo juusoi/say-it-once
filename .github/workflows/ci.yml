@@ -78,7 +78,7 @@ jobs:
       # error fails here rather than on the server. Worth doing on pull
       # requests, where release.yml does not run.
       - name: Build the image
-        run: docker build -f Containerfile -t say-it-once:ci .
+        run: docker build -f Containerfile --build-arg "GIT_SHA=${GITHUB_SHA}" -t say-it-once:ci .
 
       - name: Serve it and check the files and headers
         run: |
@@ -93,6 +93,11 @@ jobs:
             echo "checking /$f"
             curl -fsS -o /dev/null "http://127.0.0.1:8080/$f"
           done
+
+          served_sha=$(curl -fsS http://127.0.0.1:8080/build.txt)
+          if [ "$served_sha" != "$GITHUB_SHA" ]; then
+            echo "Expected /build.txt to be $GITHUB_SHA, got $served_sha"; exit 1
+          fi
 
           headers=$(curl -fsS -D- -o /dev/null http://127.0.0.1:8080/)
           echo "$headers"

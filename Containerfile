@@ -15,6 +15,14 @@ COPY index.html /srv/index.html
 COPY css/ /srv/css/
 COPY js/ /srv/js/
 
+# Stamp the commit SHA into a plain static file so post-deploy verification
+# can prove the exact build is live (even on commits that do not bump
+# APP_VERSION). Zero impact on the file:// workflow, and rollbacks report
+# the rolled-back SHA automatically because re-tagging copies the original
+# image verbatim.
+ARG GIT_SHA=dev
+RUN printf '%s\n' "$GIT_SHA" > /srv/build.txt
+
 EXPOSE 8080
 
 # No HEALTHCHECK here on purpose, but not because the instruction would be
