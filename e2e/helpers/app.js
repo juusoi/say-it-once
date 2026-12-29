@@ -49,6 +49,12 @@ export function scoreboardRow(page, playerName){
   });
 }
 
+export function eliminatedRow(page, playerName){
+  return page.locator('#eliminated-scoreboard .player-card', {
+    has: page.locator('.p-name', { hasText: new RegExp('^' + escapeRegExp(playerName) + '$') })
+  });
+}
+
 function escapeRegExp(str){
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

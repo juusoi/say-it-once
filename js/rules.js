@@ -74,6 +74,31 @@ function rankPlayers(list){
     .map(entry => entry.player);
 }
 
+// Split players into the active round list and the confirmed-eliminated
+// ("Roskis") list. Players red-carded during an unfinished round stay in
+// `active` until the round closes, because sudden death can still reinstate
+// them. Confirmed dropouts are ordered most-recently-eliminated first,
+// matching the reverse elimination order used by rankPlayers().
+function partitionScoreboardPlayers(state){
+  const undecided = new Set(state.undecidedEliminations || []);
+  const active = [];
+  const eliminated = [];
+  state.players.forEach((player, index) => {
+    const isUndecided = player.eliminated && undecided.has(index);
+    if(player.eliminated && !isUndecided){
+      eliminated.push({ player, index, isUndecided: false });
+    } else {
+      active.push({ player, index, isUndecided });
+    }
+  });
+  eliminated.sort((a, b) => {
+    const elimDiff = (b.player.eliminatedAt || 0) - (a.player.eliminatedAt || 0);
+    if(elimDiff !== 0) return elimDiff;
+    return a.index - b.index;
+  });
+  return { active, eliminated };
+}
+
 // Replay an ordered turn history into the complete, deterministic game state.
 // Keeping this pure (and deriving everything from `history` rather than mutating
 // counters ad hoc) means multi-step undo and right <-> wrong edits automatically
@@ -494,6 +519,7 @@ if(typeof module !== 'undefined'){
     usedWordCountLabel,
     eliminationReasonMessage,
     rankPlayers,
+    partitionScoreboardPlayers,
     deriveGameState,
     undoLastEntry,
     editLastEntry,

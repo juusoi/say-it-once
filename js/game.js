@@ -42,6 +42,8 @@ let audioCtx = null;
 let soundMuted = false;
 let previousWarnings = [];
 const recentCardChips = new Map();
+let previousDroppedIndices = new Set();
+const recentlyDropped = new Set();
 let celebrationRafId = null;
 
 function retriggerClass(el, className){
@@ -261,6 +263,13 @@ function syncDerivedState(){
     }
   });
   previousWarnings = gameState.players.map(p => p.warnings);
+  const { eliminated } = partitionScoreboardPlayers(gameState);
+  const currentDropped = new Set(eliminated.map(e => e.index));
+  recentlyDropped.clear();
+  for(const idx of currentDropped){
+    if(!previousDroppedIndices.has(idx)) recentlyDropped.add(idx);
+  }
+  previousDroppedIndices = currentDropped;
   const indicator = document.getElementById('round-indicator');
   indicator.textContent = gameState.suddenDeath
     ? `Kierros ${gameState.round} · Jatkokierros`
@@ -313,6 +322,8 @@ function resetGameState(){
   gameState = null;
   previousWarnings = [];
   recentCardChips.clear();
+  previousDroppedIndices = new Set();
+  recentlyDropped.clear();
   spacePhysicallyDown = false;
   typedPlayers.clear();
   document.getElementById('turn-stage').classList.remove('urgent');
@@ -851,6 +862,7 @@ function startTurn(durationMs){
   phase = 'turn';
   turnId += 1;
   recentCardChips.clear();
+  recentlyDropped.clear();
   showGameStage('turn');
   document.getElementById('announcer').textContent = '';
   // An error hint belongs to the player who got it, not to the next one.
@@ -1377,44 +1389,62 @@ function startWinnerCelebration(){
   celebrationRafId = requestAnimationFrame(frame);
 }
 
+function createPlayerCard(entry, animateDrop){
+  const { player: p, index: idx, isUndecided } = entry;
+  const row = document.createElement('div');
+  row.className = 'player-card'
+    + (idx === gameState.currentIndex && !p.eliminated ? ' active' : '')
+    + (p.eliminated ? ' eliminated' : '')
+    + (animateDrop ? ' just-dropped' : '');
+
+  const nameEl = document.createElement('div');
+  nameEl.className = 'p-name';
+  nameEl.textContent = p.name;
+
+  const metaEl = document.createElement('div');
+  metaEl.className = 'p-meta';
+
+  const countEl = document.createElement('span');
+  countEl.className = 'p-warnings';
+  countEl.textContent = !p.eliminated ? warningCountLabel(p.warnings)
+    : isUndecided ? 'Punainen kortti'
+    : 'Pois pelistä';
+
+  // Two chips, one per warning: the first fills yellow, the second red. The
+  // text label above is what makes the colour readable without relying on it.
+  const cardsEl = document.createElement('div');
+  cardsEl.className = 'p-cards';
+  const recentChipIdx = recentCardChips.get(idx);
+  for(let i=0;i<2;i++){
+    const chip = document.createElement('div');
+    const filled = i < p.warnings;
+    const justEarned = filled && i === recentChipIdx;
+    chip.className = 'card-chip '
+      + (!filled ? 'empty' : (i === 0 ? 'yellow' : 'red'))
+      + (justEarned ? ' just-earned' : '');
+    cardsEl.appendChild(chip);
+  }
+
+  metaEl.append(countEl, cardsEl);
+  row.append(nameEl, metaEl);
+  return row;
+}
+
 function renderScoreboard(){
   if(!gameState) return;
   const board = document.getElementById('scoreboard');
+  const eliminatedSection = document.getElementById('eliminated-section');
+  const eliminatedBoard = document.getElementById('eliminated-scoreboard');
+  const { active, eliminated } = partitionScoreboardPlayers(gameState);
+
   board.innerHTML = '';
-  gameState.players.forEach((p, idx) => {
-    const row = document.createElement('div');
-    row.className = 'player-card' + (idx === gameState.currentIndex && !p.eliminated ? ' active' : '') + (p.eliminated ? ' eliminated' : '');
+  for(const entry of active){
+    board.appendChild(createPlayerCard(entry, false));
+  }
 
-    const nameEl = document.createElement('div');
-    nameEl.className = 'p-name';
-    nameEl.textContent = p.name;
-
-    const metaEl = document.createElement('div');
-    metaEl.className = 'p-meta';
-
-    const countEl = document.createElement('span');
-    countEl.className = 'p-warnings';
-    countEl.textContent = !p.eliminated ? warningCountLabel(p.warnings)
-      : gameState.undecidedEliminations.includes(idx) ? 'Punainen kortti'
-      : 'Pois pelistä';
-
-    // Two chips, one per warning: the first fills yellow, the second red. The
-    // text label above is what makes the colour readable without relying on it.
-    const cardsEl = document.createElement('div');
-    cardsEl.className = 'p-cards';
-    const recentChipIdx = recentCardChips.get(idx);
-    for(let i=0;i<2;i++){
-      const chip = document.createElement('div');
-      const filled = i < p.warnings;
-      const justEarned = filled && i === recentChipIdx;
-      chip.className = 'card-chip '
-        + (!filled ? 'empty' : (i === 0 ? 'yellow' : 'red'))
-        + (justEarned ? ' just-earned' : '');
-      cardsEl.appendChild(chip);
-    }
-
-    metaEl.append(countEl, cardsEl);
-    row.append(nameEl, metaEl);
-    board.appendChild(row);
-  });
+  eliminatedBoard.innerHTML = '';
+  for(const entry of eliminated){
+    eliminatedBoard.appendChild(createPlayerCard(entry, recentlyDropped.has(entry.index)));
+  }
+  eliminatedSection.classList.toggle('hidden', eliminated.length === 0);
 }

@@ -141,7 +141,7 @@ nothing is a tool for drafting category data, not something to put in front of a
 ## Versioning
 
 The version lives in one place, `js/version.js`, and is shown in the page footer
-(*Versio 0.3.1*). It follows [semantic versioning](https://semver.org); with no public API,
+(*Versio 0.4.0*). It follows [semantic versioning](https://semver.org); with no public API,
 read the positions as:
 
 - **MAJOR** — a rules change, or anything that invalidates how an existing player understands

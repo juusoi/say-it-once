@@ -209,6 +209,18 @@
       <aside class="panel scoreboard-panel" aria-label="Pelaajat">
         <div class="scoreboard-heading">Pelaajat</div>
         <div class="scoreboard" id="scoreboard"></div>
+        <section id="eliminated-section" class="eliminated-section hidden" aria-labelledby="eliminated-heading">
+          <div class="eliminated-heading" id="eliminated-heading">
+            <svg class="eliminated-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 7h18l-1.5 11.5a1.5 1.5 0 0 1-1.5 1.3H6a1.5 1.5 0 0 1-1.5-1.3L3 7z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+              <path d="M2 7h20M4.5 7L6 4h12l1.5 3M9.5 11v5M14.5 11v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="7" cy="21" r="1.2" fill="currentColor"/>
+              <circle cx="17" cy="21" r="1.2" fill="currentColor"/>
+            </svg>
+            <span>Roskis</span>
+          </div>
+          <div class="scoreboard" id="eliminated-scoreboard"></div>
+        </section>
       </aside>
     </div>
   </div>

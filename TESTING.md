@@ -151,7 +151,7 @@ existing is what makes turn advance and elimination observable.
   input, or starts the game from an empty trailing row when at least two players are named.
 - Starting with fewer than two named players, or with duplicate player names (case-insensitive),
   is refused with a message above *Aloita peli*.
-- The footer shows *Versio 0.3.1* (the `APP_VERSION` in `js/version.js`), and it stays visible on
+- The footer shows *Versio 0.4.0* (the `APP_VERSION` in `js/version.js`), and it stays visible on
   every screen — setup, game and winner.
 
 ### 2. The three answer paths — the core of the game
@@ -180,8 +180,10 @@ the word in it must be **gone**.
 - Each warning fills one chip on that player's scoreboard row, and the row's text count goes
   from *0 varoitusta* to *1 varoitus*.
 - The first warning is a yellow card 🟨; the second is a red card 🟥 and eliminates the player.
-- The eliminated row dims to muted text (not a washed-out low-contrast row) and its count is
-  replaced by *Punainen kortti* until the round ends, then *Pois pelistä*.
+- A red-carded row dims to muted text (not a washed-out low-contrast row) and its count is
+  replaced by *Punainen kortti* until the round ends. Once the round finishes and the player is
+  officially out, they move out of the active round list into a separate *Roskis* section
+  underneath showing *Pois pelistä* (most recently eliminated first).
 - Turn order skips eliminated players on subsequent rounds.
 - **Full-round completion:** in a 2- or 3-player game, if an earlier player in the round gets a
   red card, the remaining active players still get their turn before the round ends.
