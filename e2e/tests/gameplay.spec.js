@@ -3,6 +3,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { expect, test } from '@playwright/test';
 import {
   advanceHandoff,
+  eliminatedRow,
   gotoApp,
   scoreboardRow,
   startGame,
@@ -25,7 +26,7 @@ test('loads directly over file:// with category tiles and version footer', async
   await expect(tiles.nth(0)).toHaveAttribute('aria-checked', 'true');
   await expect(tiles.nth(1)).toContainText('Pohjoismaat');
   await expect(tiles.nth(1)).toContainText('5 vastausta');
-  await expect(page.locator('#version-line')).toHaveText('Versio 0.3.2');
+  await expect(page.locator('#version-line')).toHaveText('Versio 0.4.0');
   expect(getErrors()).toEqual([]);
 });
 
@@ -115,6 +116,7 @@ test('completes the full round after a red card and skips eliminated players in 
   await expect(page.locator('#last-turn')).toHaveClass(/\bverdict-red\b/);
   await expect(scoreboardRow(page, 'Anna')).toContainText('Punainen kortti');
   await expect(scoreboardRow(page, 'Anna')).not.toContainText('Pois pelistä');
+  await expect(page.locator('#eliminated-section')).toBeHidden();
   await expect(page.locator('#feedback')).not.toContainText('pois pelistä');
 
   await expect(page.locator('#transition-player-name')).toHaveText('Mikko');
@@ -125,10 +127,22 @@ test('completes the full round after a red card and skips eliminated players in 
   await advanceHandoff(page);
   await submitTypedAnswer(page, 'tampere');
 
-  // Round 3: Anna is officially out and skipped
+  // Round 3: Anna is officially out, dropped from the active round list into Roskis, and skipped
   await expect(page.locator('#new-round-banner')).toHaveText('Kierros 3 alkaa!');
-  await expect(scoreboardRow(page, 'Anna')).toContainText('Pois pelistä');
+  await expect(page.locator('#scoreboard .player-card')).toHaveCount(2);
+  await expect(scoreboardRow(page, 'Anna')).toHaveCount(0);
+  await expect(page.locator('#eliminated-section')).toBeVisible();
+  await expect(page.locator('#eliminated-heading')).toHaveText('Roskis');
+  await expect(page.locator('#eliminated-heading svg.eliminated-icon')).toHaveCount(1);
+  await expect(eliminatedRow(page, 'Anna')).toContainText('Pois pelistä');
   await expect(page.locator('#transition-player-name')).toHaveText('Mikko');
+
+  // Rewinding the final turn of round 2 reopens the round and moves Anna back into the active list
+  await page.getByRole('button', { name: 'Tauko' }).click();
+  await page.getByRole('button', { name: 'Peru vuoro' }).click();
+  await expect(page.locator('#eliminated-section')).toBeHidden();
+  await expect(page.locator('#scoreboard .player-card')).toHaveCount(3);
+  await expect(scoreboardRow(page, 'Anna')).toContainText('Punainen kortti');
 
   expect(getErrors()).toEqual([]);
 });
@@ -155,6 +169,7 @@ test('reinstates all players into a sudden-death extra round when everyone gets 
 
   await expect(page.locator('#round-indicator')).toHaveText('Kierros 3 · Jatkokierros');
   await expect(page.locator('#new-round-banner')).toHaveText('Kaikki saivat punaisen kortin — jatkokierros alkaa!');
+  await expect(page.locator('#eliminated-section')).toBeHidden();
   await expect(scoreboardRow(page, 'Anna')).toContainText('1 varoitus');
   await expect(scoreboardRow(page, 'Mikko')).toContainText('1 varoitus');
 

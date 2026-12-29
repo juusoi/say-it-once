@@ -11,6 +11,7 @@ const {
   usedWordCountLabel,
   eliminationReasonMessage,
   rankPlayers,
+  partitionScoreboardPlayers,
   deriveGameState,
   undoLastEntry,
   editLastEntry,
@@ -118,6 +119,73 @@ test('rankPlayers breaks ties among surviving players by answer count then fewer
   ];
   const ranked = rankPlayers(input);
   assert.deepEqual(ranked.map(p => p.name), ['Liisa', 'Mikko', 'Anna']);
+});
+
+test('partitionScoreboardPlayers keeps undecided red-carded players active until the round closes', () => {
+  const bad = (round, playerIndex) => ({ round, playerIndex, outcome: 'timeout', raw: null, canonical: null, reasonPrefix: 'Aika loppui!' });
+  const ok = (round, playerIndex, canonical) => ({ round, playerIndex, outcome: 'ok', raw: canonical, canonical });
+  const names = ['Anna', 'Mikko', 'Liisa'];
+
+  // Round 1: Anna and Mikko yellow, Liisa ok -> all active, none eliminated
+  const r1 = [bad(1, 0), bad(1, 1), ok(1, 2, 'helsinki')];
+  const p1 = partitionScoreboardPlayers(deriveGameState(names, r1, 10));
+  assert.deepEqual(p1.active.map(e => e.player.name), ['Anna', 'Mikko', 'Liisa']);
+  assert.equal(p1.active.some(e => e.isUndecided), false);
+  assert.deepEqual(p1.eliminated, []);
+
+  // Round 2 mid-round: Anna red, still undecided -> stays active
+  const r2Mid = [...r1, bad(2, 0)];
+  const p2Mid = partitionScoreboardPlayers(deriveGameState(names, r2Mid, 10));
+  assert.deepEqual(p2Mid.active.map(e => [e.player.name, e.isUndecided]), [
+    ['Anna', true],
+    ['Mikko', false],
+    ['Liisa', false]
+  ]);
+  assert.deepEqual(p2Mid.eliminated, []);
+
+  // Round 2 finishes with Anna out and Mikko/Liisa surviving -> Anna drops to eliminated
+  const r2End = [...r2Mid, ok(2, 1, 'turku'), ok(2, 2, 'oulu')];
+  const p2End = partitionScoreboardPlayers(deriveGameState(names, r2End, 10));
+  assert.deepEqual(p2End.active.map(e => e.player.name), ['Mikko', 'Liisa']);
+  assert.deepEqual(p2End.eliminated.map(e => e.player.name), ['Anna']);
+});
+
+test('partitionScoreboardPlayers orders confirmed dropouts most-recently-eliminated first and keeps them out during sudden death', () => {
+  const bad = (round, playerIndex) => ({ round, playerIndex, outcome: 'timeout', raw: null, canonical: null, reasonPrefix: 'Aika loppui!' });
+  const ok = (round, playerIndex, canonical) => ({ round, playerIndex, outcome: 'ok', raw: canonical, canonical });
+  const names = ['Anna', 'Mikko', 'Liisa', 'Kalle'];
+
+  const history = [
+    // R1: all yellow
+    bad(1, 0), bad(1, 1), bad(1, 2), bad(1, 3),
+    // R2: Anna out (eliminatedAt 1), others survive
+    bad(2, 0), ok(2, 1, 'helsinki'), ok(2, 2, 'turku'), ok(2, 3, 'oulu'),
+    // R3: Mikko out (eliminatedAt 2), Liisa and Kalle survive
+    bad(3, 1), ok(3, 2, 'vaasa'), ok(3, 3, 'pori'),
+    // R4: Liisa and Kalle both red -> sudden death for them only; Anna and Mikko stay eliminated
+    bad(4, 2), bad(4, 3)
+  ];
+  const partitioned = partitionScoreboardPlayers(deriveGameState(names, history, 10));
+  assert.deepEqual(partitioned.active.map(e => [e.player.name, e.isUndecided]), [
+    ['Liisa', false],
+    ['Kalle', false]
+  ]);
+  assert.deepEqual(partitioned.eliminated.map(e => [e.player.name, e.index]), [
+    ['Mikko', 1],
+    ['Anna', 0]
+  ]);
+});
+
+test('partitionScoreboardPlayers treats final-round eliminations as confirmed on game over', () => {
+  const bad = (round, playerIndex) => ({ round, playerIndex, outcome: 'timeout', raw: null, canonical: null, reasonPrefix: 'Aika loppui!' });
+  const ok = (round, playerIndex, canonical) => ({ round, playerIndex, outcome: 'ok', raw: canonical, canonical });
+  const history = [
+    bad(1, 0), ok(1, 1, 'helsinki'),
+    bad(2, 0), ok(2, 1, 'turku')
+  ];
+  const partitioned = partitionScoreboardPlayers(deriveGameState(['Anna', 'Mikko'], history, 10));
+  assert.deepEqual(partitioned.active.map(e => e.player.name), ['Mikko']);
+  assert.deepEqual(partitioned.eliminated.map(e => e.player.name), ['Anna']);
 });
 
 // ---------- HISTORY-REPLAY ROUND ENGINE ----------
