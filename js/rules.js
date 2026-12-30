@@ -44,6 +44,19 @@ function usedWordCountLabel(count){
   return `${count} ${count === 1 ? 'sana' : 'sanaa'} sanottu`;
 }
 
+// Finnish wording for when a confirmed eliminated player dropped out.
+function eliminatedRoundLabel(round){
+  return `Putosi kierroksella ${round}`;
+}
+
+// Finnish notice for players who dropped out when the previous round closed.
+// Uses only player names so earlier answered words are never revealed mid-game.
+function roundDroppedMessage(names){
+  if(!names || names.length === 0) return '';
+  if(names.length === 1) return `${names[0]} putosi pelistä.`;
+  return `${names.slice(0, -1).join(', ')} ja ${names[names.length - 1]} putosivat pelistä.`;
+}
+
 // Shown on the end-of-game screen when the final elimination ends the match
 // (e.g. down to two players), so the reason for the decisive red card is not
 // hidden by the immediate screen switch.
@@ -120,6 +133,7 @@ function deriveGameState(playerNames, history, totalCategoryAnswers){
     warnings: 0,
     eliminated: false,
     eliminatedAt: null,
+    eliminatedRound: null,
     answers: []
   }));
   const usedAnswers = new Set();
@@ -164,6 +178,7 @@ function deriveGameState(playerNames, history, totalCategoryAnswers){
         player.eliminated = true;
         eliminationOrder += 1;
         player.eliminatedAt = eliminationOrder;
+        player.eliminatedRound = round;
         roundEliminations.push({
           playerIndex: pIdx,
           reason: eliminationReasonMessage(player.name, entry.reasonPrefix || '', player.warnings)
@@ -182,6 +197,7 @@ function deriveGameState(playerNames, history, totalCategoryAnswers){
           players[idx].warnings = 1;
           players[idx].eliminated = false;
           players[idx].eliminatedAt = null;
+          players[idx].eliminatedRound = null;
         }
         eliminationOrder -= roundEliminations.length;
         round += 1;
@@ -517,6 +533,8 @@ if(typeof module !== 'undefined'){
     warningMessage,
     answerCountLabel,
     usedWordCountLabel,
+    eliminatedRoundLabel,
+    roundDroppedMessage,
     eliminationReasonMessage,
     rankPlayers,
     partitionScoreboardPlayers,

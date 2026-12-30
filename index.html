@@ -98,18 +98,6 @@
     <div class="game-columns">
       <div class="game-main">
         <div id="transition-stage" class="panel stage hidden">
-          <div class="round-banner hidden" id="new-round-banner" role="status" aria-live="polite"></div>
-          <div class="turn-label">Seuraavana vuorossa</div>
-          <div class="turn-name" id="transition-player-name">—</div>
-          <div class="led-meter led-meter-5" id="transition-meter" aria-hidden="true">
-            <div class="led-seg lit"></div>
-            <div class="led-seg lit"></div>
-            <div class="led-seg lit"></div>
-            <div class="led-seg lit"></div>
-            <div class="led-seg lit"></div>
-          </div>
-          <div class="turn-timer" id="transition-timer" role="timer" aria-label="Aikaa vuoron alkuun">5 s</div>
-          <div class="hint">Vuoro alkaa, kun laskuri on nollassa</div>
           <!-- The previous turn's result. Only here, never on the turn stage: it
                names the word just said, and the next player has to remember it. -->
           <div class="last-turn hidden" id="last-turn">
@@ -132,6 +120,19 @@
             </div>
             <div class="feedback" id="feedback"></div>
           </div>
+          <div class="round-banner hidden" id="new-round-banner" role="status" aria-live="polite"></div>
+          <div class="round-dropped hidden" id="round-dropped-notice" role="status" aria-live="polite"></div>
+          <div class="turn-label">Seuraavana vuorossa</div>
+          <div class="turn-name" id="transition-player-name">—</div>
+          <div class="led-meter led-meter-5" id="transition-meter" aria-hidden="true">
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+            <div class="led-seg lit"></div>
+          </div>
+          <div class="turn-timer" id="transition-timer" role="timer" aria-label="Aikaa vuoron alkuun">5 s</div>
+          <div class="hint">Vuoro alkaa, kun laskuri on nollassa</div>
         </div>
 
         <div id="turn-stage" class="panel stage hidden">
