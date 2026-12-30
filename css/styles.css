@@ -280,6 +280,12 @@
   .round-banner.sudden-death{
     background:rgba(255,69,69,0.22); border-color:var(--signal-warn); color:var(--signal-warn);
   }
+  .round-dropped{
+    display:inline-block; background:rgba(255,69,69,0.16);
+    border:1.5px solid rgba(255,69,69,0.52); border-radius:999px;
+    padding:4px 14px; margin:-6px 0 14px;
+    font-size:13px; font-weight:700; color:var(--signal-red-text);
+  }
 
   /* ---------- STAGE MONITOR (SHARED HEIGHT FOR ZERO JUMP) ---------- */
   .stage{
@@ -443,7 +449,7 @@
 
   /* ---------- LAST TURN VERDICT PLAQUE (TRANSITION ONLY) ---------- */
   .last-turn{
-    align-self:stretch; margin-top:10px;
+    align-self:stretch; margin:0 0 22px;
     background:var(--surface-deep);
     border:1.5px solid var(--line); border-radius:14px;
     padding:16px 20px;
@@ -532,7 +538,9 @@
   .player-card.eliminated{background:var(--surface-eliminated);border-color:rgba(200,214,255,0.12);}
   .player-card.eliminated .p-name{color:var(--ink-muted);font-weight:500;}
   .player-card.eliminated .p-warnings{color:var(--ink-muted);}
+  .p-info{display:flex;flex-direction:column;gap:2px;min-width:0;}
   .p-name{display:flex;align-items:center;gap:8px;font-family:var(--font-display);font-size:21px;font-weight:700;letter-spacing:0.03em;min-width:0;overflow-wrap:anywhere;}
+  .p-dropped{font-size:12px;font-weight:500;color:var(--ink-muted);line-height:1.25;}
   .player-card.active .p-name::before{
     content:""; flex:0 0 8px; width:8px; height:8px; border-radius:50%;
     background:var(--gold-bright); box-shadow:0 0 8px rgba(255,227,128,0.85);
@@ -644,6 +652,7 @@
   .result-rank-name{font-family:var(--font-display);font-size:20px;font-weight:700;letter-spacing:0.03em;}
   .result-card.first .result-rank-name{color:var(--gold);}
   .result-count{font-family:var(--font-display);font-size:14px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:var(--gold);flex:0 0 auto;}
+  .result-dropped{font-size:12.5px;font-weight:600;color:var(--signal-red-text);margin:-2px 0 5px;}
   .result-answers{font-size:13.5px;color:var(--ink-soft);line-height:1.5;}
   .swear-jar{
     display:flex; align-items:center; gap:18px; flex-wrap:wrap;

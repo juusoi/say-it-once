@@ -771,7 +771,14 @@ function renderResults(){
       ? p.answers.map(capitalize).join(', ')
       : 'Ei hyväksyttyjä vastauksia';
 
-    card.append(header, answersEl);
+    card.append(header);
+    if(p.eliminated && p.eliminatedRound !== null){
+      const droppedEl = document.createElement('div');
+      droppedEl.className = 'result-dropped';
+      droppedEl.textContent = eliminatedRoundLabel(p.eliminatedRound);
+      card.append(droppedEl);
+    }
+    card.append(answersEl);
     list.appendChild(card);
   });
 
@@ -834,14 +841,31 @@ function startTransition(durationMs){
   showGameStage('transition');
 
   const banner = document.getElementById('new-round-banner');
+  const droppedNotice = document.getElementById('round-dropped-notice');
   if(gameState.isNewRound){
     banner.textContent = gameState.suddenDeath
       ? 'Kaikki saivat punaisen kortin — jatkokierros alkaa!'
       : `Kierros ${gameState.round} alkaa!`;
     banner.classList.toggle('sudden-death', gameState.suddenDeath);
     banner.classList.remove('hidden');
+
+    const droppedNames = !gameState.suddenDeath
+      ? gameState.players
+        .filter(p => p.eliminated && p.eliminatedRound === gameState.round - 1)
+        .map(p => p.name)
+      : [];
+    const droppedText = roundDroppedMessage(droppedNames);
+    if(droppedText){
+      droppedNotice.textContent = droppedText;
+      droppedNotice.classList.remove('hidden');
+    } else {
+      droppedNotice.textContent = '';
+      droppedNotice.classList.add('hidden');
+    }
   } else {
     banner.classList.add('hidden');
+    droppedNotice.textContent = '';
+    droppedNotice.classList.add('hidden');
   }
 
   document.getElementById('transition-player-name').textContent =
@@ -1397,9 +1421,20 @@ function createPlayerCard(entry, animateDrop){
     + (p.eliminated ? ' eliminated' : '')
     + (animateDrop ? ' just-dropped' : '');
 
+  const infoEl = document.createElement('div');
+  infoEl.className = 'p-info';
+
   const nameEl = document.createElement('div');
   nameEl.className = 'p-name';
   nameEl.textContent = p.name;
+  infoEl.appendChild(nameEl);
+
+  if(p.eliminated && !isUndecided && p.eliminatedRound !== null){
+    const droppedEl = document.createElement('div');
+    droppedEl.className = 'p-dropped';
+    droppedEl.textContent = eliminatedRoundLabel(p.eliminatedRound);
+    infoEl.appendChild(droppedEl);
+  }
 
   const metaEl = document.createElement('div');
   metaEl.className = 'p-meta';
@@ -1426,7 +1461,7 @@ function createPlayerCard(entry, animateDrop){
   }
 
   metaEl.append(countEl, cardsEl);
-  row.append(nameEl, metaEl);
+  row.append(infoEl, metaEl);
   return row;
 }
 

@@ -22,10 +22,16 @@ test('enforces unskippable 5 s handoff and hides previously answered words durin
   await page.clock.runFor(1000);
   await expect(page.locator('#turn-stage')).toBeVisible();
 
-  // Answer 'helsinki'; next handoff shows ONLY the word just heard
+  // Answer 'helsinki'; next handoff shows ONLY the word just heard, at the top of the transition card
   await submitTypedAnswer(page, 'helsinki');
   await expect(page.locator('#feedback')).toHaveText('Helsinki hyväksytty.');
   await expect(page.locator('#last-turn')).toBeVisible();
+  const lastTurnAbovePlayer = await page.evaluate(() => {
+    const lastTurn = document.getElementById('last-turn').getBoundingClientRect();
+    const playerName = document.getElementById('transition-player-name').getBoundingClientRect();
+    return lastTurn.bottom <= playerName.top;
+  });
+  expect(lastTurnAbovePlayer).toBe(true);
 
   // Once Mikko's turn begins, answered word is completely gone from visible page text
   await advanceHandoff(page);

@@ -9,6 +9,8 @@ const {
   warningMessage,
   answerCountLabel,
   usedWordCountLabel,
+  eliminatedRoundLabel,
+  roundDroppedMessage,
   eliminationReasonMessage,
   rankPlayers,
   partitionScoreboardPlayers,
@@ -86,6 +88,18 @@ test('usedWordCountLabel uses the Finnish singular only at exactly one', () => {
   assert.equal(usedWordCountLabel(1), '1 sana sanottu');
   assert.equal(usedWordCountLabel(2), '2 sanaa sanottu');
   assert.equal(usedWordCountLabel(15), '15 sanaa sanottu');
+});
+
+test('eliminatedRoundLabel formats the round a player dropped out in Finnish', () => {
+  assert.equal(eliminatedRoundLabel(2), 'Putosi kierroksella 2');
+  assert.equal(eliminatedRoundLabel(5), 'Putosi kierroksella 5');
+});
+
+test('roundDroppedMessage formats singular and plural Finnish dropout notices', () => {
+  assert.equal(roundDroppedMessage([]), '');
+  assert.equal(roundDroppedMessage(['Anna']), 'Anna putosi pelistä.');
+  assert.equal(roundDroppedMessage(['Anna', 'Mikko']), 'Anna ja Mikko putosivat pelistä.');
+  assert.equal(roundDroppedMessage(['Anna', 'Mikko', 'Liisa']), 'Anna, Mikko ja Liisa putosivat pelistä.');
 });
 
 test('eliminationReasonMessage pairs the player name with the red card reason', () => {
@@ -219,6 +233,7 @@ test('deriveGameState finishes the full round when a player gets a red card mid-
   assert.equal(midRound.currentIndex, 1);
   assert.equal(midRound.players[0].warnings, 2);
   assert.equal(midRound.players[0].eliminated, true);
+  assert.equal(midRound.players[0].eliminatedRound, 2);
 
   // Mikko finishes Round 2 with a valid answer -> game ends with Mikko winning.
   const endState = deriveGameState(['Anna', 'Mikko'], [
@@ -228,6 +243,7 @@ test('deriveGameState finishes the full round when a player gets a red card mid-
   assert.equal(endState.gameOver, true);
   assert.equal(endState.endReason, 'eliminations');
   assert.equal(endState.players[1].eliminated, false);
+  assert.equal(endState.players[1].eliminatedRound, null);
   assert.deepEqual(endState.lastEliminationReasons, [
     'Anna: Aika loppui! Punainen kortti — pois pelistä.'
   ]);
@@ -279,9 +295,11 @@ test('deriveGameState triggers sudden death when all active players get a red ca
   assert.equal(state.players[0].warnings, 1);
   assert.equal(state.players[0].eliminated, false);
   assert.equal(state.players[0].eliminatedAt, null);
+  assert.equal(state.players[0].eliminatedRound, null);
   assert.equal(state.players[1].warnings, 1);
   assert.equal(state.players[1].eliminated, false);
   assert.equal(state.players[1].eliminatedAt, null);
+  assert.equal(state.players[1].eliminatedRound, null);
 
   // Round 3 (sudden death): Anna survives, Mikko gets red -> Anna wins!
   const afterSD = deriveGameState(['Anna', 'Mikko'], [
@@ -316,10 +334,13 @@ test('deriveGameState sudden death only reinstates players who entered that roun
   assert.equal(state.round, 4);
   assert.deepEqual(state.roundQueue, [1, 2]);
   assert.equal(state.players[0].eliminated, true);
+  assert.equal(state.players[0].eliminatedRound, 2);
   assert.equal(state.players[1].eliminated, false);
   assert.equal(state.players[1].warnings, 1);
+  assert.equal(state.players[1].eliminatedRound, null);
   assert.equal(state.players[2].eliminated, false);
   assert.equal(state.players[2].warnings, 1);
+  assert.equal(state.players[2].eliminatedRound, null);
 });
 
 test('deriveGameState ends immediately when all category answers are exhausted', () => {
@@ -404,6 +425,7 @@ test('editLastEntry flips invalid/timeout to ok (reinstates red-carded player an
   assert.equal(after.players[0].warnings, 1);
   assert.equal(after.players[0].eliminated, false);
   assert.equal(after.players[0].eliminatedAt, null);
+  assert.equal(after.players[0].eliminatedRound, null);
   assert.equal(after.usedAnswers.has('porvoo'), true);
   assert.deepEqual(after.players[0].answers, ['porvoo']);
   assert.equal(after.currentIndex, 1);

@@ -151,7 +151,7 @@ existing is what makes turn advance and elimination observable.
   input, or starts the game from an empty trailing row when at least two players are named.
 - Starting with fewer than two named players, or with duplicate player names (case-insensitive),
   is refused with a message above *Aloita peli*.
-- The footer shows *Versio 0.4.0* (the `APP_VERSION` in `js/version.js`), and it stays visible on
+- The footer shows *Versio 0.4.1* (the `APP_VERSION` in `js/version.js`), and it stays visible on
   every screen — setup, game and winner.
 
 ### 2. The three answer paths — the core of the game

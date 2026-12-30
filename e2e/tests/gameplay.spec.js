@@ -26,7 +26,7 @@ test('loads directly over file:// with category tiles and version footer', async
   await expect(tiles.nth(0)).toHaveAttribute('aria-checked', 'true');
   await expect(tiles.nth(1)).toContainText('Pohjoismaat');
   await expect(tiles.nth(1)).toContainText('5 vastausta');
-  await expect(page.locator('#version-line')).toHaveText('Versio 0.4.0');
+  await expect(page.locator('#version-line')).toHaveText('Versio 0.4.1');
   expect(getErrors()).toEqual([]);
 });
 
@@ -129,12 +129,15 @@ test('completes the full round after a red card and skips eliminated players in 
 
   // Round 3: Anna is officially out, dropped from the active round list into Roskis, and skipped
   await expect(page.locator('#new-round-banner')).toHaveText('Kierros 3 alkaa!');
+  await expect(page.locator('#round-dropped-notice')).toBeVisible();
+  await expect(page.locator('#round-dropped-notice')).toHaveText('Anna putosi pelistä.');
   await expect(page.locator('#scoreboard .player-card')).toHaveCount(2);
   await expect(scoreboardRow(page, 'Anna')).toHaveCount(0);
   await expect(page.locator('#eliminated-section')).toBeVisible();
   await expect(page.locator('#eliminated-heading')).toHaveText('Roskis');
   await expect(page.locator('#eliminated-heading svg.eliminated-icon')).toHaveCount(1);
   await expect(eliminatedRow(page, 'Anna')).toContainText('Pois pelistä');
+  await expect(eliminatedRow(page, 'Anna')).toContainText('Putosi kierroksella 2');
   await expect(page.locator('#transition-player-name')).toHaveText('Mikko');
 
   // Rewinding the final turn of round 2 reopens the round and moves Anna back into the active list
@@ -143,6 +146,7 @@ test('completes the full round after a red card and skips eliminated players in 
   await expect(page.locator('#eliminated-section')).toBeHidden();
   await expect(page.locator('#scoreboard .player-card')).toHaveCount(3);
   await expect(scoreboardRow(page, 'Anna')).toContainText('Punainen kortti');
+  await expect(scoreboardRow(page, 'Anna')).not.toContainText('Putosi kierroksella');
 
   expect(getErrors()).toEqual([]);
 });
@@ -169,6 +173,7 @@ test('reinstates all players into a sudden-death extra round when everyone gets 
 
   await expect(page.locator('#round-indicator')).toHaveText('Kierros 3 · Jatkokierros');
   await expect(page.locator('#new-round-banner')).toHaveText('Kaikki saivat punaisen kortin — jatkokierros alkaa!');
+  await expect(page.locator('#round-dropped-notice')).toBeHidden();
   await expect(page.locator('#eliminated-section')).toBeHidden();
   await expect(scoreboardRow(page, 'Anna')).toContainText('1 varoitus');
   await expect(scoreboardRow(page, 'Mikko')).toContainText('1 varoitus');
@@ -211,8 +216,10 @@ test('shows ranked results and decisive red-card reason, and resets cleanly on r
   await expect(resultCards.nth(0)).toContainText('1. Anna');
   await expect(resultCards.nth(0)).toContainText('2 vastausta');
   await expect(resultCards.nth(0)).toContainText('Helsinki, Turku');
+  await expect(resultCards.nth(0)).not.toContainText('Putosi kierroksella');
   await expect(resultCards.nth(1)).toContainText('2. Mikko');
   await expect(resultCards.nth(1)).toContainText('0 vastausta');
+  await expect(resultCards.nth(1)).toContainText('Putosi kierroksella 2');
 
   await page.getByRole('button', { name: 'Uusi peli' }).click();
   await expect(page.locator('#setup-screen')).toBeVisible();
